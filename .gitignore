@@ -18,3 +18,6 @@ workspaces/
 # OS/editor noise
 .DS_Store
 Thumbs.db
+
+# Local Claude Code worktrees
+.claude/worktrees/

@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PP 생산오더 조회 및 생산현황 관리</title>
+  <style>
+    :root {
+      --bg: #c9dbe8;
+      --panel: #d8e7f1;
+      --head: #bcd2e1;
+      --line: #8aa5b8;
+      --dark: #0b3550;
+      --input: #fffdf3;
+      --yellow: #ffe28a;
+      --green: #35d04c;
+      --blue: #47a9e8;
+      --amber: #f3c744;
+      --red: #e33131;
+      --gray: #91a8b6;
+      --mint: #c9f5c5;
+      --cyan: #bff2ff;
+      --shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #7f9aac;
+      font-family: "Malgun Gothic", "Segoe UI", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #9fb7c8;
+      color: #102c3f;
+      font-size: 13px;
+    }
+
+    .sap {
+      width: 1210px;
+      min-height: 620px;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid #7896aa;
+    }
+
+    .top-row {
+      display: grid;
+      grid-template-columns: 580px 1fr;
+      gap: 6px;
+      padding: 6px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .search-box {
+      min-height: 154px;
+      background: #edf5fa;
+      border: 1px solid #95adbd;
+      box-shadow: var(--shadow);
+      padding: 8px 10px 5px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      position: relative;
+    }
+
+    .search-title {
+      position: absolute;
+      top: 9px;
+      left: 18px;
+      padding: 0 7px;
+      background: #edf5fa;
+      font-family: "Malgun Gothic", "Segoe UI", Arial, sans-serif;
+      font-weight: 800;
+    }
+
+    .search-lines {
+      margin-top: 8px;
+      white-space: pre;
+    }
+
+    .search-button {
+      position: absolute;
+      right: 7px;
+      bottom: 7px;
+      width: 88px;
+      height: 31px;
+      border: 1px solid #9c8740;
+      background: linear-gradient(#fff8cb, #f2d86c);
+      box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #ad9a47;
+      font-size: 17px;
+      font-weight: 900;
+      color: #132d3e;
+    }
+
+    .status-box {
+      background: #d8e7f1;
+      border: 1px solid #95adbd;
+      box-shadow: var(--shadow);
+    }
+
+    .box-title {
+      height: 39px;
+      padding: 8px 11px;
+      background: linear-gradient(#dfeaf2, #bdd3e2);
+      border-bottom: 1px solid #9ab0bf;
+      color: var(--dark);
+      font-size: 18px;
+      font-weight: 900;
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      height: 113px;
+    }
+
+    .status-item {
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border-right: 1px solid #aec2d0;
+    }
+
+    .status-item:last-child { border-right: 0; }
+
+    .dot {
+      width: 17px;
+      height: 17px;
+      display: inline-block;
+      border: 1px solid #1f303a;
+      border-radius: 50%;
+      box-shadow: inset 1px 1px 0 rgba(255,255,255,.75);
+    }
+
+    .gray { background: var(--gray); }
+    .amber { background: var(--amber); }
+    .blue { background: var(--blue); }
+    .green { background: var(--green); }
+    .red { background: var(--red); }
+
+    .stat-name {
+      min-height: 38px;
+      color: var(--dark);
+      font-size: 17px;
+      font-weight: 900;
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    .stat-count {
+      color: #000;
+      font-size: 27px;
+      font-weight: 900;
+      text-align: center;
+      line-height: 1;
+    }
+
+    .top-page {
+      margin: 0 6px;
+      background: #d8e7f1;
+      border: 1px solid #95adbd;
+      box-shadow: var(--shadow);
+    }
+
+    .top-page-title {
+      height: 30px;
+      padding: 6px 10px;
+      border-bottom: 1px solid #aec2d0;
+      color: var(--dark);
+      font-weight: 900;
+    }
+
+    .query-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 12px 22px;
+      line-height: 1.8;
+      font-family: Consolas, "Courier New", monospace;
+      color: #0d3854;
+    }
+
+    .progress-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 200px;
+      gap: 8px;
+      margin: 0 6px;
+      padding: 7px 8px;
+      background: #d8e7f1;
+      border-left: 1px solid #95adbd;
+      border-right: 1px solid #95adbd;
+      border-bottom: 1px solid #95adbd;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 3px;
+      font-size: 11px;
+      font-weight: 900;
+      color: #0d3854;
+    }
+
+    .track {
+      height: 16px;
+      border: 1px solid #7896aa;
+      background: #f8fbfd;
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+
+    .fill {
+      height: 100%;
+      background: #65b7df;
+    }
+
+    .fill.day { background: #6ed268; }
+
+    .percent {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 900;
+      color: #08324c;
+    }
+
+    .fm {
+      padding: 3px 6px;
+      background: var(--input);
+      border: 1px solid #95adbd;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+
+    .toolbar {
+      height: 37px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0 6px;
+      padding: 4px 8px;
+      background: linear-gradient(#f0f6fa, #c6d8e5);
+      border-left: 1px solid #95adbd;
+      border-right: 1px solid #95adbd;
+      border-bottom: 1px solid #95adbd;
+    }
+
+    .icon,
+    .btn {
+      height: 25px;
+      border: 1px solid #9c8740;
+      background: linear-gradient(#fff9cf, #f2d96c);
+      box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #ad9a47;
+      color: #132d3e;
+      font-weight: 900;
+      line-height: 21px;
+    }
+
+    .icon {
+      width: 26px;
+      text-align: center;
+      font-size: 11px;
+    }
+
+    .btn {
+      min-width: 88px;
+      padding: 1px 10px;
+      font-size: 16px;
+    }
+
+    .btn.start { background: linear-gradient(#fff9cf, #f2d96c); }
+    .btn.end { background: linear-gradient(#ffd9d9, #ef9696); border-color: #ad5454; }
+    .btn.gr { background: linear-gradient(#fff9cf, #f2d96c); }
+
+    .alv-section {
+      margin: 0 6px;
+      border-left: 1px solid #95adbd;
+      border-right: 1px solid #95adbd;
+      background: #c9dbe8;
+    }
+
+    .section-title {
+      height: 26px;
+      padding: 5px 8px;
+      background: linear-gradient(#dfeaf2, #b8cedd);
+      border-bottom: 1px solid var(--line);
+      color: #0d3854;
+      font-weight: 900;
+      font-size: 12px;
+    }
+
+    table.alv {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      background: #d2e1ed;
+      font-size: 11px;
+    }
+
+    .alv th {
+      height: 22px;
+      padding: 3px 5px;
+      border: 1px solid #9ab0bf;
+      background: linear-gradient(#d8e7f2, #b8cfdf);
+      color: #14364d;
+      font-weight: 900;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .alv td {
+      height: 22px;
+      padding: 3px 5px;
+      border: 1px solid #a9bdcb;
+      background: #d8e4ef;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .alv tr:nth-child(even) td { background: #cddced; }
+    .alv tr.selected td { background: var(--yellow); }
+    .alv td.good { background: var(--mint); }
+    .alv td.info { background: var(--cyan); }
+    .alv td.edit { background: #fff2a8; }
+    .alv td.link { color: #005a8c; text-decoration: underline; cursor: pointer; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+
+    .mapping {
+      margin: 0 6px 6px;
+      border: 1px solid #95adbd;
+      background: #c9dbe8;
+    }
+
+    .mapping-title {
+      height: 25px;
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 8px;
+      background: linear-gradient(#dfeaf2, #b8cedd);
+      border-bottom: 1px solid var(--line);
+      color: #0d3854;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    .mapping-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .mapping-grid > div:first-child { border-right: 1px solid #95adbd; }
+  </style>
+</head>
+<body>
+  <div class="sap">
+    <div class="top-row">
+      <section class="search-box">
+        <div class="search-title">조회조건</div>
+        <div class="search-lines">┌────────────────────────────────────────────────────────┐
+│ 플랜트 [1000]   생산예정일 [2026.04.30] ~ [2026.05.07] │
+│ 생산오더 [          ] 계획오더 [          ] 완제품 [    ] │
+│ 작업장   [          ] 오더상태 [전체 v]                 │
+│ 조회대상 ( )전체  (●)처리대상  ( )입고대상  ( )완료제외 │
+└────────────────────────────────────────────────────────┘</div>
+        <button class="search-button">조회</button>
+      </section>
+
+      <section class="status-box">
+        <div class="box-title">상태별 건수</div>
+        <div class="status-grid">
+          <div class="status-item"><span class="dot gray"></span><div><div class="stat-name">미요청<br>REQ=0</div><div class="stat-count">12</div></div></div>
+          <div class="status-item"><span class="dot amber"></span><div><div class="stat-name">일부준비<br>MAT=1</div><div class="stat-count">4</div></div></div>
+          <div class="status-item"><span class="dot blue"></span><div><div class="stat-name">생산중<br>PRG=2</div><div class="stat-count">5</div></div></div>
+          <div class="status-item"><span class="dot green"></span><div><div class="stat-name">입고대기<br>BST=03</div><div class="stat-count">2</div></div></div>
+          <div class="status-item"><span class="dot red"></span><div><div class="stat-name">취소/보류<br>PRG=4</div><div class="stat-count">1</div></div></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="top-page">
+      <div class="top-page-title">TOP OF PAGE - 조회조건 / 기준 테이블: ZTC3PP0012, ZTC3PP0016, ZTC3PP0022</div>
+      <div class="query-grid">
+        <div>플랜트: 1000</div>
+        <div>생산예정일: 2026.04.30 ~ 2026.05.07</div>
+        <div>완제품: COS*</div>
+        <div>생산오더: 전체</div>
+        <div>계획오더: 전체</div>
+        <div>조회대상: 처리대상</div>
+      </div>
+    </section>
+
+    <section class="progress-row">
+      <div>
+        <div class="progress-label"><span>전체 진행률: SUM(PP0016-REALPRODQTY) / PP0012-PRODQTY</span><span>680,000 / 1,125,000 EA</span></div>
+        <div class="track"><div class="fill" style="width:60.4%;"></div><div class="percent">60.4%</div></div>
+      </div>
+      <div>
+        <div class="progress-label"><span>금일 진행률: PP0016-REALPRODQTY / PP0016-PLANQTY</span><span>135,000 / 180,000 EA</span></div>
+        <div class="track"><div class="fill day" style="width:75%;"></div><div class="percent">75.0%</div></div>
+      </div>
+      <div class="fm">SAPGUI_PROGRESS_INDICATOR<br>Fiori 실적 수신 시 갱신</div>
+    </section>
+
+    <nav class="toolbar">
+      <button class="icon">BK</button><button class="icon">SV</button><button class="icon">RF</button><button class="icon">FL</button>
+      <button class="icon">Σ</button><button class="icon">EX</button><button class="icon">ⓘ</button>
+      <button class="btn">자재요청</button>
+      <button class="btn start">생산시작</button>
+      <button class="btn end">생산종료</button>
+      <button class="btn gr">입고처리</button>
+    </nav>
+
+    <section class="alv-section">
+      <div class="section-title">생산오더 및 생산현황 확인 - 기준: ZTC3PP0012 + ZTC3PP0016</div>
+      <table class="alv">
+        <thead>
+          <tr>
+            <th style="width:34px;">아이콘</th>
+            <th style="width:76px;">REQ_MSTATUS</th>
+            <th style="width:70px;">MSTATUS</th>
+            <th style="width:70px;">PROGRESS</th>
+            <th style="width:95px;">PRODID</th>
+            <th style="width:88px;">PPLANID</th>
+            <th style="width:86px;">MATCODE</th>
+            <th>MATNM</th>
+            <th style="width:82px;">PROD_DATE</th>
+            <th style="width:82px;">NEEDBYDATE</th>
+            <th style="width:84px;">PRODQTY</th>
+            <th style="width:48px;">QUNIT</th>
+            <th style="width:86px;">PERFORMID</th>
+            <th style="width:84px;">REALPROD</th>
+            <th style="width:54px;">%</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="selected">
+            <td class="center"><span class="dot blue"></span></td><td>2 출고완료</td><td class="center">2 준비완료</td><td>2 생산중</td>
+            <td class="link order-link">PO20260004</td><td>PP20260258</td><td>COS00009</td><td>도시락 김치볶음밥</td>
+            <td>2026.05.02</td><td>2026.05.02</td>
+            <td class="right good">1,125,000</td><td>EA</td><td>PE20260001</td><td class="right edit">680,000</td><td class="right info">60.4</td>
+          </tr>
+          <tr>
+            <td class="center"><span class="dot amber"></span></td><td>1 요청중</td><td class="center">1 일부</td><td>1 대기</td>
+            <td class="link order-link">PO20260003</td><td>PP20260259</td><td>COS00008</td><td>닭가슴살 샐러드</td>
+            <td>2026.05.03</td><td>2026.05.03</td>
+            <td class="right good">420,000</td><td>EA</td><td></td><td class="right">0</td><td class="right">0.0</td>
+          </tr>
+          <tr>
+            <td class="center"><span class="dot green"></span></td><td>2 출고완료</td><td class="center">2 준비완료</td><td>3 완료</td>
+            <td class="link order-link">PO20260002</td><td>PP20260260</td><td>COS00011</td><td>완제품 반제품 세트</td>
+            <td>2026.05.01</td><td>2026.05.01</td>
+            <td class="right good">320,000</td><td>EA</td><td>PE20260002</td><td class="right good">320,000</td><td class="right good">100.0</td>
+          </tr>
+          <tr>
+            <td class="center"><span class="dot red"></span></td><td>0 미요청</td><td class="center">0 미준비</td><td>1 대기</td>
+            <td class="link order-link">PO20260001</td><td>PP20260261</td><td>COS00005</td><td>프리미엄 도시락</td>
+            <td>2026.05.04</td><td>2026.05.04</td>
+            <td class="right good">210,000</td><td>EA</td><td></td><td class="right">0</td><td class="right">0.0</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="mapping">
+      <div class="mapping-title">
+        <span>핫스팟 PO20260004 - 생산해야 하는 정보 매핑 ALV</span>
+        <span>생산오더번호 클릭 시 갱신</span>
+      </div>
+      <div class="mapping-grid">
+        <div>
+          <table class="alv">
+            <thead><tr><th style="width:96px;">테이블</th><th>키</th><th>명칭</th><th>기준필드</th><th>계산/값</th><th>단위</th><th>비고</th></tr></thead>
+            <tbody>
+              <tr><td>ZTC3PP0009</td><td>MAT00024</td><td>양반김</td><td class="right">QUANTITY 0.200</td><td class="right good">225,000</td><td>KG</td><td>PP0014 출고완료</td></tr>
+              <tr><td>ZTC3PP0009</td><td>MAT00036</td><td>도시락김 트레이</td><td class="right">QUANTITY 10</td><td class="right good">11,250,000</td><td>EA</td><td>PP0014 출고완료</td></tr>
+              <tr><td>ZTC3PP0007</td><td>W004</td><td>조립/포장</td><td class="right">COVLT 90</td><td class="right">90</td><td>MIN</td><td>현재 공정</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <table class="alv">
+            <thead><tr><th>항목</th><th>값</th><th>상태</th></tr></thead>
+            <tbody>
+              <tr><td>PP0012-PRODQTY</td><td class="right good">1,125,000 EA</td><td>오더 확정</td></tr>
+              <tr><td>PP0016-PLANQTY</td><td class="right good">180,000 EA</td><td>일 목표</td></tr>
+              <tr><td>PP0016-REALPRODQTY</td><td class="right edit">135,000 EA</td><td>Fiori 연동</td></tr>
+              <tr><td>PP0022-BSTATUS</td><td class="right">01 생산중</td><td>입고대기 전</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.querySelectorAll(".order-link").forEach((item) => {
+      item.addEventListener("click", () => {
+        document.querySelector(".mapping-title span").textContent =
+          "핫스팟 " + item.textContent + " - 생산해야 하는 정보 매핑 ALV";
+      });
+    });
+  </script>
+</body>
+</html>

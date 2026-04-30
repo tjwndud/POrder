@@ -1,0 +1,67 @@
+*&---------------------------------------------------------------------*
+*& Include          ZC3PP0004I01
+*&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Module  USER_COMMAND_0100  INPUT
+*&---------------------------------------------------------------------*
+*& 메인 화면 application toolbar dispatcher.
+*& 무거운 SQL/DB 변경/COMMIT은 FORM에 위임한다.
+*&---------------------------------------------------------------------*
+MODULE user_command_0100 INPUT.
+
+  CASE gv_okcode.
+    WHEN 'SEARCH'.
+      PERFORM action_search.
+    WHEN 'MATREQ'.
+      PERFORM action_material_request.
+    WHEN 'PSTART'.
+      PERFORM action_production_start.
+    WHEN 'DAYQTY'.
+      PERFORM action_open_daily_popup.
+    WHEN 'PEND'.
+      PERFORM action_production_end.
+    WHEN 'BACK' OR 'CANC' OR 'EXIT'.
+      PERFORM exit_main.
+  ENDCASE.
+
+  CLEAR gv_okcode.
+
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*&      Module  EXIT_0100  INPUT
+*&---------------------------------------------------------------------*
+*& 메인 화면 종료 시 owned GUI resource를 free한다.
+*&---------------------------------------------------------------------*
+MODULE exit_0100 INPUT.
+
+  PERFORM exit_main.
+
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*&      Module  USER_COMMAND_0110  INPUT
+*&---------------------------------------------------------------------*
+*& 일생산수량 팝업 dispatcher.
+*&---------------------------------------------------------------------*
+MODULE user_command_0110 INPUT.
+
+  CASE gv_okcode.
+    WHEN 'SAVE'.
+      PERFORM action_save_daily_qty.
+    WHEN 'CANC' OR 'EXIT' OR 'BACK'.
+      PERFORM exit_popup.
+  ENDCASE.
+
+  CLEAR gv_okcode.
+
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*&      Module  EXIT_0110  INPUT
+*&---------------------------------------------------------------------*
+MODULE exit_0110 INPUT.
+
+  PERFORM exit_popup.
+
+ENDMODULE.
+
+----------------------------------------------------------------------------------
+Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758

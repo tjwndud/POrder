@@ -1,0 +1,168 @@
+*&---------------------------------------------------------------------*
+*& Include ZC3PP0004TOP                             - 모듈풀              ZC3PP0004
+*&---------------------------------------------------------------------*
+PROGRAM zc3pp0004 MESSAGE-ID zmcl303.
+
+**********************************************************************
+*-- TABLES
+**********************************************************************
+TABLES : ztc3pp0012, ztc3pp0022, ztc3pp0016, ztc3mm0001.
+
+**********************************************************************
+*-- Class Instance / GUI
+**********************************************************************
+*-- 메인 ALV (상단)
+DATA : go_main_cont  TYPE REF TO cl_gui_custom_container,
+       go_main_grid  TYPE REF TO cl_gui_alv_grid.
+
+*-- 하단 좌/우 스플리터 (참고/실적)
+DATA : go_lower_cont TYPE REF TO cl_gui_custom_container,
+       go_splitter   TYPE REF TO cl_gui_splitter_container,
+       go_cont_left  TYPE REF TO cl_gui_container,
+       go_cont_right TYPE REF TO cl_gui_container,
+       go_left_grid  TYPE REF TO cl_gui_alv_grid,
+       go_right_grid TYPE REF TO cl_gui_alv_grid.
+
+*-- 일생산수량 입력 팝업 (screen 0110) - 단순 입력 폼
+*-- 별도 ALV 컨테이너는 사용하지 않음. 화면 필드만 사용.
+
+**********************************************************************
+*-- Internal Table and Work Area
+**********************************************************************
+*-- 메인 ALV: 생산오더 + 누적실적 + 진행률 + 배치상태
+DATA : BEGIN OF gs_body,
+         icon         TYPE icon_d,
+         req_mstatus  TYPE ztc3pp0012-req_mstatus,
+         mstatus      TYPE ztc3pp0012-mstatus,
+         progress     TYPE ztc3pp0012-progress,
+         prodid       TYPE ztc3pp0012-prodid,
+         pplanid      TYPE ztc3pp0012-pplanid,
+         matcode      TYPE ztc3pp0012-matcode,
+         matnm        TYPE ztc3mm0001-matnm,
+         prod_date    TYPE ztc3pp0012-prod_date,
+         needbydate   TYPE ztc3pp0012-needbydate,
+         prodqty      TYPE ztc3pp0012-prodqty,
+         qunit        TYPE ztc3pp0012-qunit,
+         performid    TYPE ztc3pp0016-performid,
+         realprod     TYPE ztc3pp0016-realprodqty,
+         progress_pct TYPE p LENGTH 5 DECIMALS 1,
+         bstatus      TYPE ztc3pp0022-bstatus,
+         bstatus_text TYPE char30,
+       END OF gs_body,
+       gt_body LIKE TABLE OF gs_body.
+
+*-- 하단 좌측 ALV: BOM + 라우팅 참고 (구분 컬럼으로 묶음)
+DATA : BEGIN OF gs_left,
+         category     TYPE char10,           " BOM / ROUTING
+         tabname      TYPE char10,           " ZTC3PP0009 / ZTC3PP0007
+         keyno        TYPE char20,           " MATCODE 또는 OPERID
+         descr        TYPE char60,           " 자재명 / 공정명
+         std_value    TYPE p LENGTH 13 DECIMALS 3, " BOM 소요량 또는 라우팅 표준시간
+         calc_value   TYPE p LENGTH 13 DECIMALS 3, " BOM 총소요량 또는 라우팅 환산값
+         unit         TYPE meins,
+         remark       TYPE char40,
+       END OF gs_left,
+       gt_left LIKE TABLE OF gs_left.
+
+*-- 하단 우측 ALV: 생산일/배치 + 누적실적 (1행 = 1일/배치)
+DATA : BEGIN OF gs_right,
+         prod_date    TYPE ztc3pp0022-prod_date,
+         arrcode      TYPE ztc3pp0022-arrcode,
+         bstatus      TYPE ztc3pp0022-bstatus,
+         bstatus_text TYPE char30,
+         planqty      TYPE ztc3pp0016-planqty,
+         realprodqty  TYPE ztc3pp0016-realprodqty,
+         goodqty      TYPE ztc3pp0016-goodqty,
+         errorqty     TYPE ztc3pp0016-errorqty,
+         status       TYPE ztc3pp0016-status,
+         unit         TYPE meins,
+       END OF gs_right,
+       gt_right LIKE TABLE OF gs_right.
+
+*-- 메인 데이터 후처리용 임시 테이블 (DB원형 → 가공구조 분리)
+DATA : BEGIN OF gs_main_buf,
+         prodid      TYPE ztc3pp0012-prodid,
+         pplanid     TYPE ztc3pp0012-pplanid,
+         matcode     TYPE ztc3pp0012-matcode,
+         matnm       TYPE ztc3mm0001-matnm,
+         prod_date   TYPE ztc3pp0012-prod_date,
+         needbydate  TYPE ztc3pp0012-needbydate,
+         prodqty     TYPE ztc3pp0012-prodqty,
+         qunit       TYPE ztc3pp0012-qunit,
+         req_mstatus TYPE ztc3pp0012-req_mstatus,
+         mstatus     TYPE ztc3pp0012-mstatus,
+         progress    TYPE ztc3pp0012-progress,
+         plant       TYPE ztc3pp0012-plant,
+       END OF gs_main_buf,
+       gt_main_buf LIKE TABLE OF gs_main_buf.
+
+**********************************************************************
+*-- ALV 보조 (catalog/layout/variant)
+**********************************************************************
+DATA : gs_layout    TYPE lvc_s_layo,
+       gs_variant   TYPE disvariant,
+       gs_variant2  TYPE disvariant,
+       gs_variant3  TYPE disvariant,
+       gs_fcat      TYPE lvc_s_fcat,
+       gt_fcat      TYPE lvc_t_fcat,           " 메인 ALV
+       gt_lfcat     TYPE lvc_t_fcat,           " 하단 좌측 ALV
+       gt_rfcat     TYPE lvc_t_fcat,           " 하단 우측 ALV
+       gs_sort      TYPE lvc_s_sort,
+       gt_sort      TYPE lvc_t_sort,
+       gt_toolbar   TYPE ui_functions.
+
+**********************************************************************
+*-- Common Variable
+**********************************************************************
+*-- 화면 0100 입력 (조회조건 - 메인 화면 inline)
+DATA : pa_plant   TYPE ztc3pp0012-plant,        " 플랜트
+       pa_matcd   TYPE ztc3pp0012-matcode,      " 완제품 자재코드 (MATCODE)
+       pa_wcntr   TYPE ztc3pp0022-wcntr,        " 작업장 (선택)
+       pa_dfrom   TYPE ztc3pp0012-prod_date,    " 생산예정일 시작
+       pa_dto     TYPE ztc3pp0012-prod_date.    " 생산예정일 종료
+
+*-- 조회 대상 라디오 (R_ALL / R_REQ / R_PROD / R_RECV)
+*-- 기본값: 자재요청대상 (R_REQ)
+DATA : rb_all  TYPE c LENGTH 1,
+       rb_req  TYPE c LENGTH 1 VALUE 'X',
+       rb_prod TYPE c LENGTH 1,
+       rb_recv TYPE c LENGTH 1.
+
+*-- OK 코드
+DATA gv_okcode TYPE sy-ucomm.
+
+*-- 선택 행 / 선택 PRODID
+DATA : gv_sel_prodid TYPE ztc3pp0012-prodid,
+       gs_sel_body   LIKE LINE OF gt_body.
+
+*-- 상태 카운트 (요약 박스)
+DATA : gv_cnt_total TYPE i,        " 전체
+       gv_cnt_req   TYPE i,        " 자재요청대상
+       gv_cnt_prod  TYPE i,        " 생산대상
+       gv_cnt_inprg TYPE i,        " 생산중
+       gv_cnt_recv  TYPE i.        " 입고대상
+
+*-- 진행률 (선택 PRODID 기준)
+DATA : gv_total_pct TYPE p LENGTH 5 DECIMALS 1,   " 누적/PRODQTY
+       gv_daily_pct TYPE p LENGTH 5 DECIMALS 1,   " 당일실적/PLANQTY
+       gv_total_real TYPE ztc3pp0016-realprodqty,
+       gv_total_plan TYPE ztc3pp0012-prodqty,
+       gv_daily_real TYPE ztc3pp0016-realprodqty,
+       gv_daily_plan TYPE ztc3pp0011-planqty.
+
+*-- 일생산수량 입력 팝업 화면(0110) 입력 필드
+DATA : BEGIN OF gs_qty_input,
+         prodid    TYPE ztc3pp0012-prodid,
+         matcode   TYPE ztc3pp0012-matcode,
+         matnm     TYPE ztc3mm0001-matnm,
+         prod_date TYPE ztc3pp0016-perform_date,
+         planqty   TYPE ztc3pp0011-planqty,
+         realprod  TYPE ztc3pp0016-realprodqty,
+         qunit     TYPE meins,
+       END OF gs_qty_input.
+
+*-- 입고대기/완료 등 BSTATUS 텍스트 매핑은 FORM helper에서 처리
+*-- 메시지 클래스: ZMCL303 (기존 PP 프로그램과 동일)
+
+----------------------------------------------------------------------------------
+Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758

@@ -1,0 +1,35 @@
+*&---------------------------------------------------------------------*
+*& Include          ZC3PP0004C01
+*&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*& Class LCL_EVENT_HANDLER
+*&---------------------------------------------------------------------*
+*& 메인 ALV 행 선택(double click) 시 하단 좌/우 ALV 및 진행률 갱신.
+*& 이벤트 메서드는 얇게 유지하고, 실제 처리는 PERFORM으로 위임한다.
+*&---------------------------------------------------------------------*
+CLASS lcl_event_handler DEFINITION FINAL.
+
+  PUBLIC SECTION.
+
+*-- 메인 ALV 행 선택 (더블클릭)
+    CLASS-METHODS : on_double_click FOR EVENT double_click OF cl_gui_alv_grid
+                                    IMPORTING e_row e_column.
+
+ENDCLASS.
+*&---------------------------------------------------------------------*
+*& Class (Implementation) LCL_EVENT_HANDLER
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+CLASS lcl_event_handler IMPLEMENTATION.
+
+  METHOD on_double_click.
+
+    PERFORM on_main_select USING e_row e_column.
+
+  ENDMETHOD.
+
+ENDCLASS.
+
+----------------------------------------------------------------------------------
+Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758
