@@ -24,6 +24,11 @@ Load only this file by default. Open detailed rule files only when the task need
 - Do not leave an ALV screen or popup without freeing owned GUI resources.
 - Do not add or remove `COMMIT WORK` or `ROLLBACK WORK` without transaction reasoning.
 - Do not switch from Open SQL reports to CDS, AMDP, ADBC, Gateway, or class-heavy design unless required.
+- Do not leave Mass Download extractor footers (`---...` and `Extracted by Mass Download...`) in source files; ABAP parses them as live statements and activation fails.
+- Do not write source for an ABAP table without first verifying the field names exist in DDIC. Common trap: assuming `PERFORM_DATE`, `CHKDATE`, `ARRCODE` etc. without inspection.
+- Do not use `UPDATE dbtab FROM ls_struct` after a partial `SELECT SINGLE` of only some fields; the unselected fields are written back as initial. Use `UPDATE ... SET col1 = ... col2 = ... WHERE key = ...` instead.
+- Do not rely on `MESSAGE ... DISPLAY LIKE 'W'` to halt a flow that has follow-up DB writes; warning messages do not stop execution. Use `POPUP_TO_CONFIRM` or explicit `RETURN` branch when user confirmation is required.
+- Do not place `PERFORM` (or any executable statement) before the `DATA` declarations within the same `FORM`; all local declarations must come first.
 
 ## File And Include Shape
 
@@ -93,10 +98,16 @@ Load only this file by default. Open detailed rule files only when the task need
 - DB retrieval FORM names use `get_`; ALV shaping FORM names use `set_`.
 - DB changes follow validation, DB execution, result message handling.
 - Transaction scope must be reasoned from the business flow and repository example.
+- Verify DDIC field names against the actual table before writing SQL or `TYPE table-field`. Confirm in the repo (DDIC dump, prior code, design doc) rather than guessing field semantics from naming.
+- All selection-screen conditions (`PARAMETERS`, `SELECT-OPTIONS`) must be reflected in the main retrieval SQL. A declared but unused condition is a silent functional defect.
+- Reduce N+1: when the per-row need is an aggregate (sum/count) keyed by a parent id, prefer a single `SELECT ... GROUP BY` followed by `READ TABLE ... BINARY SEARCH` over per-row SQL or per-row LOOP-summing.
 
 ## Module Pool And Screen
 
 - Module pool main program includes `TOP`, `O01`, `I01`, `F01`.
+- The main program file must end with an explicit entry point such as `CALL SCREEN nnnn.` after the include declarations, unless the program type is set to `M` with the initial screen attribute. Without an entry point the screen never opens.
+- `TOP` must declare `INCLUDE <icon>.` whenever any `icon_*` constant is referenced in O01/I01/F01; otherwise activation fails with `field ICON_* unknown`.
+- Application toolbar handlers must resolve the current ALV row at action time via `get_selected_rows` (or `get_current_cell`) before reading the selected key. Do not depend on a global last set only by `double_click`; row-select-only users will hit "no selection" otherwise.
 - PBO belongs in `O01`; PAI in `I01`; reusable logic in `F01`.
 - PBO uses `MODULE status_0100 OUTPUT`, `SET PF-STATUS`, `SET TITLEBAR`; PAI uses `MODULE user_command_0100 INPUT` and `CASE gv_okcode`.
 - Main screen `100` usually uses `CALL SCREEN 100`.

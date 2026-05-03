@@ -12,5 +12,7 @@ INCLUDE zc3pp0004o01                            .  " PBO-Modules
 INCLUDE zc3pp0004i01                            .  " PAI-Modules
 INCLUDE zc3pp0004f01                            .  " FORM-Routines
 
-----------------------------------------------------------------------------------
-Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758
+**********************************************************************
+*-- 진입점: 메인 화면 호출 (module pool에서도 transaction 외 직접 실행 호환)
+**********************************************************************
+CALL SCREEN 100.

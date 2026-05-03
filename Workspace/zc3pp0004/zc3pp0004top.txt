@@ -3,6 +3,8 @@
 *&---------------------------------------------------------------------*
 PROGRAM zc3pp0004 MESSAGE-ID zmcl303.
 
+INCLUDE <icon>.
+
 **********************************************************************
 *-- TABLES
 **********************************************************************
@@ -104,12 +106,16 @@ DATA : gs_layout    TYPE lvc_s_layo,
        gs_variant2  TYPE disvariant,
        gs_variant3  TYPE disvariant,
        gs_fcat      TYPE lvc_s_fcat,
-       gt_fcat      TYPE lvc_t_fcat,           " 메인 ALV
-       gt_lfcat     TYPE lvc_t_fcat,           " 하단 좌측 ALV
-       gt_rfcat     TYPE lvc_t_fcat,           " 하단 우측 ALV
-       gs_sort      TYPE lvc_s_sort,
-       gt_sort      TYPE lvc_t_sort,
-       gt_toolbar   TYPE ui_functions.
+       gt_fcat_main TYPE lvc_t_fcat,           " 메인 ALV
+       gt_fcat_left TYPE lvc_t_fcat,           " 하단 좌측 ALV
+       gt_fcat_right TYPE lvc_t_fcat,          " 하단 우측 ALV
+       gs_sort_main  TYPE lvc_s_sort,
+       gt_sort_main  TYPE lvc_t_sort,
+       gs_sort_left  TYPE lvc_s_sort,
+       gt_sort_left  TYPE lvc_t_sort,
+       gs_sort_right TYPE lvc_s_sort,
+       gt_sort_right TYPE lvc_t_sort,
+       gt_toolbar    TYPE ui_functions.
 
 **********************************************************************
 *-- Common Variable
@@ -155,7 +161,8 @@ DATA : BEGIN OF gs_qty_input,
          prodid    TYPE ztc3pp0012-prodid,
          matcode   TYPE ztc3pp0012-matcode,
          matnm     TYPE ztc3mm0001-matnm,
-         prod_date TYPE ztc3pp0016-perform_date,
+         arrcode   TYPE ztc3pp0022-arrcode,
+         prod_date TYPE ztc3pp0022-prod_date,
          planqty   TYPE ztc3pp0011-planqty,
          realprod  TYPE ztc3pp0016-realprodqty,
          qunit     TYPE meins,
@@ -163,6 +170,3 @@ DATA : BEGIN OF gs_qty_input,
 
 *-- 입고대기/완료 등 BSTATUS 텍스트 매핑은 FORM helper에서 처리
 *-- 메시지 클래스: ZMCL303 (기존 PP 프로그램과 동일)
-
-----------------------------------------------------------------------------------
-Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758

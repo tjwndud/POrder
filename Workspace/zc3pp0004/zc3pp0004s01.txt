@@ -7,6 +7,3 @@
 *--   RB_ALL / RB_REQ / RB_PROD / RB_RECV
 *-- 본 INCLUDE는 module pool 흐름상 비워두되, 향후 selection-screen
 *-- 기반 보조 호출이 필요할 때만 채운다.
-
-----------------------------------------------------------------------------------
-Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758

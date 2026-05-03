@@ -30,6 +30,3 @@ CLASS lcl_event_handler IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
-
-----------------------------------------------------------------------------------
-Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758

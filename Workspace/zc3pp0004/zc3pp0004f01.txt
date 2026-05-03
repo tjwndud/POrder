@@ -1,6 +1,1309 @@
 *&---------------------------------------------------------------------*
 *& Include          ZC3PP0004F01
 *&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*& Form display_screen
+*&---------------------------------------------------------------------*
+*& 화면 0100 ALV/스플리터 최초 표시. 객체 생성 → fcat → 레이아웃 →
+*& 데이터 조회 → 표시 → 이벤트 등록 순.
+*&---------------------------------------------------------------------*
+FORM display_screen .
 
-----------------------------------------------------------------------------------
-Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758
+  IF go_main_cont IS NOT BOUND.
+
+*-- Object 생성
+    PERFORM create_object.
+*-- Toolbar Exclude
+    PERFORM toolbar_exclude.
+*-- Fcat 설정
+    PERFORM set_main_fcat.
+    PERFORM set_left_fcat.
+    PERFORM set_right_fcat.
+*-- Layout 설정
+    PERFORM set_layout.
+*-- 데이터 조회
+    PERFORM get_main_data.
+    PERFORM set_main_data.
+    PERFORM set_status_count.
+*-- 이벤트 핸들러 등록
+    SET HANDLER lcl_event_handler=>on_double_click FOR go_main_grid.
+*-- ALV 표시
+    PERFORM display_alv.
+
+  ELSE.
+
+    PERFORM refresh_table.
+
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form create_object
+*&---------------------------------------------------------------------*
+*& 컨테이너/스플리터/ALV 인스턴스 생성.
+*&---------------------------------------------------------------------*
+FORM create_object .
+
+*-- 메인 ALV 컨테이너/그리드
+  go_main_cont = NEW #( container_name = 'CC_MAIN' ).
+  go_main_grid = NEW #( i_parent = go_main_cont ).
+
+*-- 하단 좌/우 스플리터
+  go_lower_cont = NEW #( container_name = 'CC_LOWER' ).
+
+  go_splitter = NEW #( parent  = go_lower_cont
+                       rows    = 1
+                       columns = 2 ).
+
+  go_cont_left  = go_splitter->get_container( row = 1 column = 1 ).
+  go_cont_right = go_splitter->get_container( row = 1 column = 2 ).
+
+  go_left_grid  = NEW #( i_parent = go_cont_left ).
+  go_right_grid = NEW #( i_parent = go_cont_right ).
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form toolbar_exclude
+*&---------------------------------------------------------------------*
+*& ALV 그리드의 표준 편집 툴바 버튼 비활성화 (애플리케이션 toolbar 사용).
+*&---------------------------------------------------------------------*
+FORM toolbar_exclude .
+
+  CLEAR gt_toolbar.
+
+  APPEND : cl_gui_alv_grid=>mc_fc_loc_insert_row TO gt_toolbar,
+           cl_gui_alv_grid=>mc_fc_loc_delete_row TO gt_toolbar,
+           cl_gui_alv_grid=>mc_fc_loc_append_row TO gt_toolbar,
+           cl_gui_alv_grid=>mc_fc_loc_copy_row   TO gt_toolbar,
+           cl_gui_alv_grid=>mc_fc_loc_cut        TO gt_toolbar,
+           cl_gui_alv_grid=>mc_fc_loc_copy       TO gt_toolbar,
+           cl_gui_alv_grid=>mc_mb_paste          TO gt_toolbar,
+           cl_gui_alv_grid=>mc_fc_check          TO gt_toolbar,
+           cl_gui_alv_grid=>mc_fc_loc_undo       TO gt_toolbar.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_main_fcat
+*&---------------------------------------------------------------------*
+*& 메인 ALV 필드카탈로그 빌드 (생산오더 + 누적실적 + 상태).
+*&---------------------------------------------------------------------*
+FORM set_main_fcat .
+
+  CLEAR gt_fcat_main.
+  "                                                                                COLTEXT          JUST EMPHASIZE
+  PERFORM set_field_catalog USING : gt_fcat_main ' ' 'ICON'         ' '            '상태'           'C'  ' ',
+                                    gt_fcat_main 'X' 'PRODID'       'ZTC3PP0012'   '생산오더'       ' '  ' ',
+                                    gt_fcat_main ' ' 'PPLANID'      'ZTC3PP0012'   '계획번호'       ' '  ' ',
+                                    gt_fcat_main ' ' 'MATCODE'      'ZTC3PP0012'   '완제품코드'     ' '  ' ',
+                                    gt_fcat_main ' ' 'MATNM'        'ZTC3MM0001'   '완제품명'       ' '  'X',
+                                    gt_fcat_main ' ' 'PROD_DATE'    'ZTC3PP0012'   '생산예정일'     ' '  ' ',
+                                    gt_fcat_main ' ' 'NEEDBYDATE'   'ZTC3PP0012'   '납기일'         ' '  ' ',
+                                    gt_fcat_main ' ' 'PRODQTY'      'ZTC3PP0012'   '생산수량'       ' '  'X',
+                                    gt_fcat_main ' ' 'QUNIT'        'ZTC3PP0012'   '단위'           ' '  ' ',
+                                    gt_fcat_main ' ' 'REALPROD'     'ZTC3PP0016'   '누적실적'       ' '  ' ',
+                                    gt_fcat_main ' ' 'PROGRESS_PCT' ' '            '진행률(%)'      ' '  'X',
+                                    gt_fcat_main ' ' 'REQ_MSTATUS'  'ZTC3PP0012'   '자재요청'       ' '  ' ',
+                                    gt_fcat_main ' ' 'MSTATUS'      'ZTC3PP0012'   '자재준비'       ' '  ' ',
+                                    gt_fcat_main ' ' 'PROGRESS'     'ZTC3PP0012'   '진행상태'       ' '  ' ',
+                                    gt_fcat_main ' ' 'BSTATUS'      'ZTC3PP0022'   '입고상태'       ' '  ' ',
+                                    gt_fcat_main ' ' 'BSTATUS_TEXT' ' '            '입고상태내역'   ' '  ' '.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_left_fcat
+*&---------------------------------------------------------------------*
+*& 하단 좌측 ALV 필드카탈로그 (BOM + 라우팅 통합).
+*&---------------------------------------------------------------------*
+FORM set_left_fcat .
+
+  CLEAR gt_fcat_left.
+  "                                                                  COLTEXT  JUST EMPHASIZE
+  PERFORM set_field_catalog USING : gt_fcat_left 'X' 'CATEGORY'   ' ' '구분'   'C'  ' ',
+                                    gt_fcat_left ' ' 'TABNAME'    ' ' '원본'   ' '  ' ',
+                                    gt_fcat_left ' ' 'KEYNO'      ' ' '키'     ' '  ' ',
+                                    gt_fcat_left ' ' 'DESCR'      ' ' '내용'   ' '  'X',
+                                    gt_fcat_left ' ' 'STD_VALUE'  ' ' '표준값' ' '  ' ',
+                                    gt_fcat_left ' ' 'CALC_VALUE' ' ' '환산값' ' '  ' ',
+                                    gt_fcat_left ' ' 'UNIT'       ' ' '단위'   ' '  ' ',
+                                    gt_fcat_left ' ' 'REMARK'     ' ' '비고'   ' '  ' '.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_right_fcat
+*&---------------------------------------------------------------------*
+*& 하단 우측 ALV 필드카탈로그 (배치 + 일실적).
+*&---------------------------------------------------------------------*
+FORM set_right_fcat .
+
+  CLEAR gt_fcat_right.
+  "                                                                              COLTEXT    JUST EMPHASIZE
+  PERFORM set_field_catalog USING : gt_fcat_right 'X' 'PROD_DATE'    'ZTC3PP0022' '생산일'   ' '  ' ',
+                                    gt_fcat_right 'X' 'ARRCODE'      'ZTC3PP0022' '배치번호' ' '  ' ',
+                                    gt_fcat_right ' ' 'BSTATUS'      'ZTC3PP0022' '배치상태' ' '  ' ',
+                                    gt_fcat_right ' ' 'BSTATUS_TEXT' ' '          '상태내역' ' '  'X',
+                                    gt_fcat_right ' ' 'PLANQTY'      'ZTC3PP0016' '일계획'   ' '  ' ',
+                                    gt_fcat_right ' ' 'REALPRODQTY'  'ZTC3PP0016' '실적'     ' '  'X',
+                                    gt_fcat_right ' ' 'GOODQTY'      'ZTC3PP0016' '양품'     ' '  ' ',
+                                    gt_fcat_right ' ' 'ERRORQTY'     'ZTC3PP0016' '불량'     ' '  ' ',
+                                    gt_fcat_right ' ' 'STATUS'       'ZTC3PP0016' '검사'     ' '  ' ',
+                                    gt_fcat_right ' ' 'UNIT'         'ZTC3PP0022' '단위'     ' '  ' '.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_field_catalog
+*&---------------------------------------------------------------------*
+*& 공통 필드카탈로그 1행 빌더.
+*& 필드명별 특수 속성 (icon, do_sum, qfieldname) 추가 처리.
+*&---------------------------------------------------------------------*
+FORM set_field_catalog  USING    pv_fcat TYPE lvc_t_fcat
+                                 VALUE(pv_key)
+                                 VALUE(pv_field)
+                                 VALUE(pv_table)
+                                 VALUE(pv_colt)
+                                 VALUE(pv_just)
+                                 VALUE(pv_emph).
+
+  gs_fcat = VALUE #( key       = pv_key
+                     fieldname = pv_field
+                     ref_table = pv_table
+                     coltext   = pv_colt
+                     scrtext_l = pv_colt
+                     scrtext_m = pv_colt
+                     scrtext_s = pv_colt
+                     just      = pv_just
+                     emphasize = pv_emph ).
+
+*-- 필드별 특수 속성
+  CASE pv_field.
+    WHEN 'ICON'.
+      gs_fcat-icon      = abap_true.
+      gs_fcat-outputlen = 4.
+    WHEN 'PRODQTY' OR 'REALPROD' OR 'PLANQTY' OR 'REALPRODQTY'
+      OR 'GOODQTY' OR 'ERRORQTY'.
+      gs_fcat-do_sum     = abap_true.
+      gs_fcat-qfieldname = 'QUNIT'.
+    WHEN 'PROGRESS_PCT'.
+      gs_fcat-outputlen = 8.
+  ENDCASE.
+
+  APPEND gs_fcat TO pv_fcat.
+  CLEAR gs_fcat.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_layout
+*&---------------------------------------------------------------------*
+*& 변형 / 공통 레이아웃 / 정렬 키 빌드.
+*&---------------------------------------------------------------------*
+FORM set_layout .
+
+*-- 1. 변형 (handle 기준 분리)
+  gs_variant  = VALUE #( report = sy-repid handle = 'M' ).
+  gs_variant2 = VALUE #( report = sy-repid handle = 'L' ).
+  gs_variant3 = VALUE #( report = sy-repid handle = 'R' ).
+
+*-- 2. 공통 레이아웃
+  gs_layout = VALUE #( zebra      = abap_true
+                       cwidth_opt = abap_true
+                       sel_mode   = 'A'
+                       no_totline = abap_true ).
+
+*-- 3. 정렬 키
+*-- 메인
+  CLEAR gt_sort_main.
+  gs_sort_main-spos      = 1.
+  gs_sort_main-fieldname = 'PROD_DATE'.
+  gs_sort_main-up        = abap_true.
+  APPEND gs_sort_main TO gt_sort_main.
+
+  CLEAR gs_sort_main.
+  gs_sort_main-spos      = 2.
+  gs_sort_main-fieldname = 'PRODID'.
+  gs_sort_main-up        = abap_true.
+  APPEND gs_sort_main TO gt_sort_main.
+
+*-- 좌측 (BOM/ROUTING)
+  CLEAR gt_sort_left.
+  gs_sort_left-spos      = 1.
+  gs_sort_left-fieldname = 'CATEGORY'.
+  gs_sort_left-up        = abap_true.
+  APPEND gs_sort_left TO gt_sort_left.
+
+*-- 우측 (배치/실적)
+  CLEAR gt_sort_right.
+  gs_sort_right-spos      = 1.
+  gs_sort_right-fieldname = 'PROD_DATE'.
+  gs_sort_right-down      = abap_true.
+  APPEND gs_sort_right TO gt_sort_right.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_main_data
+*&---------------------------------------------------------------------*
+*& 조회조건 + 라디오 대상별 상태 필터로 ZTC3PP0012 + 자재명 조회.
+*&---------------------------------------------------------------------*
+FORM get_main_data .
+
+  DATA : lr_matcd TYPE RANGE OF ztc3pp0012-matcode,
+         lr_dprod TYPE RANGE OF ztc3pp0012-prod_date,
+         lr_plant TYPE RANGE OF ztc3pp0012-plant,
+         lr_req   TYPE RANGE OF ztc3pp0012-req_mstatus,
+         lr_mst   TYPE RANGE OF ztc3pp0012-mstatus,
+         lr_prog  TYPE RANGE OF ztc3pp0012-progress.
+
+  CLEAR : gt_main_buf, gt_body.
+
+*-- 플랜트
+  IF pa_plant IS NOT INITIAL.
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = pa_plant ) TO lr_plant.
+  ENDIF.
+
+*-- 완제품 자재코드
+  IF pa_matcd IS NOT INITIAL.
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = pa_matcd ) TO lr_matcd.
+  ENDIF.
+
+*-- 생산예정일
+  IF pa_dfrom IS NOT INITIAL OR pa_dto IS NOT INITIAL.
+    IF pa_dto IS INITIAL.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = pa_dfrom ) TO lr_dprod.
+    ELSE.
+      APPEND VALUE #( sign = 'I' option = 'BT' low = pa_dfrom high = pa_dto ) TO lr_dprod.
+    ENDIF.
+  ENDIF.
+
+*-- 라디오 대상별 상태 필터
+  CASE abap_true.
+    WHEN rb_req.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = '0' ) TO lr_req.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = '1' ) TO lr_prog.
+    WHEN rb_prod.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = '2' ) TO lr_req.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = '2' ) TO lr_mst.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = '1' ) TO lr_prog.
+    WHEN rb_recv.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = '3' ) TO lr_prog.
+    WHEN OTHERS.
+*-- 전체: 상태 제약 없음
+  ENDCASE.
+
+  IF pa_wcntr IS INITIAL.
+    SELECT a~prodid, a~pplanid, a~matcode, b~matnm,
+           a~prod_date, a~needbydate, a~prodqty, a~qunit,
+           a~req_mstatus, a~mstatus, a~progress, a~plant
+      FROM ztc3pp0012 AS a
+      INNER JOIN ztc3mm0001 AS b
+        ON a~matcode = b~matcode
+      INTO CORRESPONDING FIELDS OF TABLE @gt_main_buf
+      WHERE a~plant       IN @lr_plant
+        AND a~matcode     IN @lr_matcd
+        AND a~prod_date   IN @lr_dprod
+        AND a~req_mstatus IN @lr_req
+        AND a~mstatus     IN @lr_mst
+        AND a~progress    IN @lr_prog.
+  ELSE.
+*-- WCNTR 조건이 있으면 활성 배치의 작업장으로 제한
+    SELECT a~prodid, a~pplanid, a~matcode, b~matnm,
+           a~prod_date, a~needbydate, a~prodqty, a~qunit,
+           a~req_mstatus, a~mstatus, a~progress, a~plant
+      FROM ztc3pp0012 AS a
+      INNER JOIN ztc3mm0001 AS b
+        ON a~matcode = b~matcode
+      INNER JOIN ztc3pp0022 AS c
+        ON c~prodid = a~prodid
+      INTO CORRESPONDING FIELDS OF TABLE @gt_main_buf
+      WHERE a~plant       IN @lr_plant
+        AND a~matcode     IN @lr_matcd
+        AND a~prod_date   IN @lr_dprod
+        AND a~req_mstatus IN @lr_req
+        AND a~mstatus     IN @lr_mst
+        AND a~progress    IN @lr_prog
+        AND c~wcntr       = @pa_wcntr.
+
+    SORT gt_main_buf BY prodid.
+    DELETE ADJACENT DUPLICATES FROM gt_main_buf COMPARING prodid.
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_main_data
+*&---------------------------------------------------------------------*
+*& 메인 buffer를 가공구조 gs_body로 변환 (누적실적, 진행률, 배치상태).
+*& N+1 방어: 자재 조회 후 PRODID 단위로 FAE 일괄 조회.
+*&---------------------------------------------------------------------*
+FORM set_main_data .
+
+  DATA : BEGIN OF ls_perf,
+           prodid      TYPE ztc3pp0012-prodid,
+           realprodqty TYPE ztc3pp0016-realprodqty,
+         END OF ls_perf,
+         lt_perf LIKE TABLE OF ls_perf,
+
+         BEGIN OF ls_bat,
+           prodid    TYPE ztc3pp0012-prodid,
+           prod_date TYPE ztc3pp0022-prod_date,
+           bstatus   TYPE ztc3pp0022-bstatus,
+         END OF ls_bat,
+         lt_bat LIKE TABLE OF ls_bat.
+
+  DATA lt_perf_raw LIKE lt_perf.
+
+  CLEAR gt_body.
+  CHECK gt_main_buf IS NOT INITIAL.
+
+*-- 누적 실적 (FAE + GROUP BY 호환 이슈로 ABAP 측 COLLECT 집계)
+  SELECT prodid, realprodqty
+    FROM ztc3pp0016
+    FOR ALL ENTRIES IN @gt_main_buf
+    WHERE prodid = @gt_main_buf-prodid
+    INTO TABLE @lt_perf_raw.
+
+  LOOP AT lt_perf_raw INTO ls_perf.
+    COLLECT ls_perf INTO lt_perf.
+  ENDLOOP.
+
+  SORT lt_perf BY prodid.
+
+*-- 활성 배치 상태 (가장 최근 PROD_DATE)
+  SELECT prodid, prod_date, bstatus
+    FROM ztc3pp0022
+    FOR ALL ENTRIES IN @gt_main_buf
+    WHERE prodid = @gt_main_buf-prodid
+    INTO TABLE @lt_bat.
+
+  SORT lt_bat BY prodid prod_date DESCENDING.
+
+  LOOP AT gt_main_buf ASSIGNING FIELD-SYMBOL(<ls_buf>).
+
+    APPEND INITIAL LINE TO gt_body ASSIGNING FIELD-SYMBOL(<ls_body>).
+    MOVE-CORRESPONDING <ls_buf> TO <ls_body>.
+
+*-- 누적 실적
+    READ TABLE lt_perf INTO ls_perf
+         WITH KEY prodid = <ls_buf>-prodid BINARY SEARCH.
+    IF sy-subrc = 0.
+      <ls_body>-realprod = ls_perf-realprodqty.
+    ENDIF.
+
+*-- 진행률
+    IF <ls_buf>-prodqty > 0.
+      <ls_body>-progress_pct = <ls_body>-realprod * 100 / <ls_buf>-prodqty.
+    ENDIF.
+
+*-- 활성 배치 (DESCENDING 정렬이므로 첫 매치가 최신)
+    READ TABLE lt_bat INTO ls_bat
+         WITH KEY prodid = <ls_buf>-prodid BINARY SEARCH.
+    IF sy-subrc = 0.
+      <ls_body>-bstatus = ls_bat-bstatus.
+      PERFORM get_bstatus_text USING ls_bat-bstatus CHANGING <ls_body>-bstatus_text.
+    ENDIF.
+
+*-- 상태 아이콘
+    PERFORM get_status_icon USING <ls_buf>-progress CHANGING <ls_body>-icon.
+
+  ENDLOOP.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_bstatus_text
+*&---------------------------------------------------------------------*
+*& ZTC3PP0022-BSTATUS 코드 → 표시 텍스트.
+*&---------------------------------------------------------------------*
+FORM get_bstatus_text  USING    VALUE(pv_status) TYPE ztc3pp0022-bstatus
+                       CHANGING pv_text          TYPE char30.
+
+  CASE pv_status.
+    WHEN '01'. pv_text = '생산중'.
+    WHEN '02'. pv_text = '검사중'.
+    WHEN '03'. pv_text = '입고대기'.
+    WHEN '04'. pv_text = '입고완료'.
+    WHEN '05'. pv_text = '회수'.
+    WHEN '09'. pv_text = '폐기'.
+    WHEN OTHERS. CLEAR pv_text.
+  ENDCASE.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_status_icon
+*&---------------------------------------------------------------------*
+*& ZTC3PP0012-PROGRESS → ALV 표시 아이콘.
+*&---------------------------------------------------------------------*
+FORM get_status_icon  USING    VALUE(pv_progress) TYPE ztc3pp0012-progress
+                      CHANGING pv_icon            TYPE icon_d.
+
+  CASE pv_progress.
+    WHEN '1'. pv_icon = icon_led_yellow.
+    WHEN '2'. pv_icon = icon_led_green.
+    WHEN '3'. pv_icon = icon_led_red.
+    WHEN OTHERS. pv_icon = icon_led_inactive.
+  ENDCASE.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_status_count
+*&---------------------------------------------------------------------*
+*& 화면 상단 상태요약 카운트 (전체/자재요청/생산/생산중/입고).
+*&---------------------------------------------------------------------*
+FORM set_status_count .
+
+  CLEAR : gv_cnt_total, gv_cnt_req, gv_cnt_prod, gv_cnt_inprg, gv_cnt_recv.
+
+  gv_cnt_total = lines( gt_body ).
+
+  LOOP AT gt_body ASSIGNING FIELD-SYMBOL(<ls_body>).
+    IF <ls_body>-req_mstatus = '0' AND <ls_body>-progress = '1'.
+      gv_cnt_req = gv_cnt_req + 1.
+    ENDIF.
+    IF <ls_body>-req_mstatus = '2' AND <ls_body>-mstatus = '2' AND <ls_body>-progress = '1'.
+      gv_cnt_prod = gv_cnt_prod + 1.
+    ENDIF.
+    IF <ls_body>-progress = '2' OR <ls_body>-bstatus = '01'.
+      gv_cnt_inprg = gv_cnt_inprg + 1.
+    ENDIF.
+    IF <ls_body>-progress = '3' AND <ls_body>-bstatus = '03'.
+      gv_cnt_recv = gv_cnt_recv + 1.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form display_alv
+*&---------------------------------------------------------------------*
+*& 3개 ALV 최초 표시.
+*&---------------------------------------------------------------------*
+FORM display_alv .
+
+*-- 메인 ALV
+  go_main_grid->set_table_for_first_display(
+    EXPORTING
+      is_variant           = gs_variant
+      i_save               = 'A'
+      i_default            = 'X'
+      is_layout            = gs_layout
+      it_toolbar_excluding = gt_toolbar
+    CHANGING
+      it_outtab            = gt_body
+      it_fieldcatalog      = gt_fcat_main
+      it_sort              = gt_sort_main ).
+
+*-- 좌측 ALV (BOM/라우팅)
+  go_left_grid->set_table_for_first_display(
+    EXPORTING
+      is_variant           = gs_variant2
+      i_save               = 'A'
+      i_default            = 'X'
+      is_layout            = gs_layout
+      it_toolbar_excluding = gt_toolbar
+    CHANGING
+      it_outtab            = gt_left
+      it_fieldcatalog      = gt_fcat_left
+      it_sort              = gt_sort_left ).
+
+*-- 우측 ALV (배치/실적)
+  go_right_grid->set_table_for_first_display(
+    EXPORTING
+      is_variant           = gs_variant3
+      i_save               = 'A'
+      i_default            = 'X'
+      is_layout            = gs_layout
+      it_toolbar_excluding = gt_toolbar
+    CHANGING
+      it_outtab            = gt_right
+      it_fieldcatalog      = gt_fcat_right
+      it_sort              = gt_sort_right ).
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form refresh_table
+*&---------------------------------------------------------------------*
+*& 3개 ALV 갱신 (메인/좌/우). row+col 안정.
+*&---------------------------------------------------------------------*
+FORM refresh_table .
+
+  DATA ls_stable TYPE lvc_s_stbl.
+
+  ls_stable = VALUE #( col = abap_true row = abap_true ).
+
+  IF go_main_grid IS BOUND.
+    go_main_grid->refresh_table_display( is_stable = ls_stable ).
+  ENDIF.
+
+  IF go_left_grid IS BOUND.
+    go_left_grid->refresh_table_display( is_stable = ls_stable ).
+  ENDIF.
+
+  IF go_right_grid IS BOUND.
+    go_right_grid->refresh_table_display( is_stable = ls_stable ).
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form resolve_selected_row
+*&---------------------------------------------------------------------*
+*& 툴바 액션 진입 시 ALV 선택행 재확정. 더블클릭 없이도 단순 선택만으로
+*& toolbar가 동작하도록 보장.
+*&---------------------------------------------------------------------*
+FORM resolve_selected_row .
+
+  DATA : lt_rows TYPE lvc_t_row,
+         ls_row  TYPE lvc_s_row,
+         ls_cell TYPE lvc_s_row,
+         ls_col  TYPE lvc_s_col.
+
+  CHECK go_main_grid IS BOUND.
+
+  go_main_grid->get_selected_rows( IMPORTING et_index_rows = lt_rows ).
+
+  READ TABLE lt_rows INTO ls_row INDEX 1.
+  IF sy-subrc <> 0.
+    go_main_grid->get_current_cell(
+      IMPORTING es_row_id = ls_cell
+                es_col_id = ls_col ).
+    ls_row-index = ls_cell-index.
+  ENDIF.
+
+  IF ls_row-index > 0.
+    READ TABLE gt_body INTO gs_sel_body INDEX ls_row-index.
+    IF sy-subrc = 0.
+      gv_sel_prodid = gs_sel_body-prodid.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form on_main_select
+*&---------------------------------------------------------------------*
+*& 메인 ALV 행 더블클릭 시 PRODID 확정 → 하단 ALV / 진행률 갱신.
+*&---------------------------------------------------------------------*
+FORM on_main_select  USING    pr_row    TYPE lvc_s_row
+                              pr_column TYPE lvc_s_col.
+
+  CLEAR pr_column.
+
+  READ TABLE gt_body INTO gs_sel_body INDEX pr_row-index.
+  IF sy-subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  gv_sel_prodid = gs_sel_body-prodid.
+
+  PERFORM get_left_data.
+  PERFORM get_right_data.
+  PERFORM set_progress_bars.
+  PERFORM refresh_table.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_left_data
+*&---------------------------------------------------------------------*
+*& 선택 PRODID 기준 BOM(ZTC3PP0009) + 라우팅(ZTC3PP0007) 조회.
+*&---------------------------------------------------------------------*
+FORM get_left_data .
+
+  DATA : BEGIN OF ls_bom,
+           matcode    TYPE ztc3pp0009-matcode,
+           c_matcode  TYPE ztc3pp0009-c_matcode,
+           useqty     TYPE ztc3pp0009-useqty,
+           unit       TYPE ztc3pp0009-unit,
+         END OF ls_bom,
+         lt_bom LIKE TABLE OF ls_bom,
+
+         BEGIN OF ls_rt,
+           matcode TYPE ztc3pp0007-matcode,
+           operid  TYPE ztc3pp0007-operid,
+           wcntr   TYPE ztc3pp0007-wcntr,
+           stdtime TYPE ztc3pp0007-stdtime,
+           unit    TYPE ztc3pp0007-unit,
+         END OF ls_rt,
+         lt_rt LIKE TABLE OF ls_rt.
+
+  CLEAR gt_left.
+  CHECK gs_sel_body-matcode IS NOT INITIAL.
+
+*-- BOM
+  SELECT matcode, c_matcode, useqty, unit
+    FROM ztc3pp0009
+    INTO TABLE @lt_bom
+    WHERE matcode = @gs_sel_body-matcode.
+
+  LOOP AT lt_bom INTO ls_bom.
+    APPEND INITIAL LINE TO gt_left ASSIGNING FIELD-SYMBOL(<ls_left>).
+    <ls_left>-category   = 'BOM'.
+    <ls_left>-tabname    = 'ZTC3PP0009'.
+    <ls_left>-keyno      = ls_bom-c_matcode.
+    <ls_left>-descr      = ls_bom-c_matcode.
+    <ls_left>-std_value  = ls_bom-useqty.
+    <ls_left>-calc_value = ls_bom-useqty * gs_sel_body-prodqty.
+    <ls_left>-unit       = ls_bom-unit.
+  ENDLOOP.
+
+*-- 라우팅
+  SELECT matcode, operid, wcntr, stdtime, unit
+    FROM ztc3pp0007
+    INTO TABLE @lt_rt
+    WHERE matcode = @gs_sel_body-matcode.
+
+  LOOP AT lt_rt INTO ls_rt.
+    APPEND INITIAL LINE TO gt_left ASSIGNING FIELD-SYMBOL(<ls_left>).
+    <ls_left>-category   = 'ROUTING'.
+    <ls_left>-tabname    = 'ZTC3PP0007'.
+    <ls_left>-keyno      = ls_rt-operid.
+    <ls_left>-descr      = ls_rt-wcntr.
+    <ls_left>-std_value  = ls_rt-stdtime.
+    <ls_left>-calc_value = ls_rt-stdtime * gs_sel_body-prodqty.
+    <ls_left>-unit       = ls_rt-unit.
+  ENDLOOP.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_right_data
+*&---------------------------------------------------------------------*
+*& 선택 PRODID 기준 배치(ZTC3PP0022) + 일실적(ZTC3PP0016) 결합.
+*& 결합 키는 ARRCODE (배치 = 실적 1:1 또는 1:0).
+*&---------------------------------------------------------------------*
+FORM get_right_data .
+
+  DATA : BEGIN OF ls_bat,
+           arrcode   TYPE ztc3pp0022-arrcode,
+           prodid    TYPE ztc3pp0022-prodid,
+           prod_date TYPE ztc3pp0022-prod_date,
+           bstatus   TYPE ztc3pp0022-bstatus,
+           unit      TYPE ztc3pp0022-unit,
+         END OF ls_bat,
+         lt_bat LIKE TABLE OF ls_bat,
+
+         BEGIN OF ls_perf,
+           arrcode     TYPE ztc3pp0016-arrcode,
+           planqty     TYPE ztc3pp0016-planqty,
+           realprodqty TYPE ztc3pp0016-realprodqty,
+           goodqty     TYPE ztc3pp0016-goodqty,
+           errorqty    TYPE ztc3pp0016-errorqty,
+           status      TYPE ztc3pp0016-status,
+         END OF ls_perf,
+         lt_perf LIKE TABLE OF ls_perf.
+
+  CLEAR gt_right.
+  CHECK gv_sel_prodid IS NOT INITIAL.
+
+  SELECT arrcode, prodid, prod_date, bstatus, unit
+    FROM ztc3pp0022
+    INTO TABLE @lt_bat
+    WHERE prodid = @gv_sel_prodid.
+
+  IF lt_bat IS NOT INITIAL.
+    SELECT arrcode, planqty, realprodqty, goodqty, errorqty, status
+      FROM ztc3pp0016
+      FOR ALL ENTRIES IN @lt_bat
+      WHERE arrcode = @lt_bat-arrcode
+      INTO TABLE @lt_perf.
+
+    SORT lt_perf BY arrcode.
+  ENDIF.
+
+  LOOP AT lt_bat INTO ls_bat.
+    APPEND INITIAL LINE TO gt_right ASSIGNING FIELD-SYMBOL(<ls_right>).
+    <ls_right>-prod_date = ls_bat-prod_date.
+    <ls_right>-arrcode   = ls_bat-arrcode.
+    <ls_right>-bstatus   = ls_bat-bstatus.
+    <ls_right>-unit      = ls_bat-unit.
+    PERFORM get_bstatus_text USING ls_bat-bstatus CHANGING <ls_right>-bstatus_text.
+
+    READ TABLE lt_perf INTO ls_perf
+         WITH KEY arrcode = ls_bat-arrcode BINARY SEARCH.
+    IF sy-subrc = 0.
+      <ls_right>-planqty     = ls_perf-planqty.
+      <ls_right>-realprodqty = ls_perf-realprodqty.
+      <ls_right>-goodqty     = ls_perf-goodqty.
+      <ls_right>-errorqty    = ls_perf-errorqty.
+      <ls_right>-status      = ls_perf-status.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_progress_bars
+*&---------------------------------------------------------------------*
+*& 선택 PRODID의 누적/일진행률 계산.
+*& 일실적은 오늘 활성 배치(ARRCODE)와 매핑.
+*&---------------------------------------------------------------------*
+FORM set_progress_bars .
+
+  DATA : lv_real    TYPE ztc3pp0016-realprodqty,
+         lv_plan    TYPE ztc3pp0011-planqty,
+         lv_arrcode TYPE ztc3pp0022-arrcode.
+
+  CLEAR : gv_total_pct, gv_daily_pct,
+          gv_total_real, gv_total_plan,
+          gv_daily_real, gv_daily_plan.
+
+  CHECK gv_sel_prodid IS NOT INITIAL.
+
+*-- 누적 진행률
+  gv_total_real = gs_sel_body-realprod.
+  gv_total_plan = gs_sel_body-prodqty.
+  IF gv_total_plan > 0.
+    gv_total_pct = gv_total_real * 100 / gv_total_plan.
+  ENDIF.
+
+*-- 오늘 배치
+  SELECT SINGLE arrcode
+    FROM ztc3pp0022
+    INTO @lv_arrcode
+    WHERE prodid    = @gv_sel_prodid
+      AND prod_date = @sy-datum.
+  IF sy-subrc = 0 AND lv_arrcode IS NOT INITIAL.
+    SELECT SINGLE realprodqty
+      FROM ztc3pp0016
+      INTO @lv_real
+      WHERE arrcode = @lv_arrcode.
+    IF sy-subrc = 0.
+      gv_daily_real = lv_real.
+    ENDIF.
+  ENDIF.
+
+*-- 당일 계획 (ZTC3PP0011)
+  SELECT SINGLE planqty
+    FROM ztc3pp0011
+    INTO @lv_plan
+    WHERE prodid = @gv_sel_prodid.
+  IF sy-subrc = 0.
+    gv_daily_plan = lv_plan.
+  ENDIF.
+
+  IF gv_daily_plan > 0.
+    gv_daily_pct = gv_daily_real * 100 / gv_daily_plan.
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form action_search
+*&---------------------------------------------------------------------*
+*& 조회 버튼: 메인 ALV 재조회 + 상태요약 갱신.
+*&---------------------------------------------------------------------*
+FORM action_search .
+
+  PERFORM get_main_data.
+  PERFORM set_main_data.
+  PERFORM set_status_count.
+  PERFORM refresh_table.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form action_material_request
+*&---------------------------------------------------------------------*
+*& 자재요청 버튼.
+*& 처리 순서:
+*&   1. 선택행 재확정
+*&   2. 상태 검증 (REQ_MSTATUS='0' 만 허용)
+*&   3. PPLANID → MRPNO → ZTC3PP0023 예약 조회
+*&   4. ZTC3PP0014 기존라인 제외 후 신규 INSERT
+*&   5. ZTC3PP0012-REQ_MSTATUS = '1' 갱신
+*&   6. COMMIT, 화면 재조회
+*&---------------------------------------------------------------------*
+FORM action_material_request .
+
+  DATA : lt_resv  TYPE TABLE OF ztc3pp0023,
+         lt_exist TYPE TABLE OF ztc3pp0014,
+         lt_ins   TYPE TABLE OF ztc3pp0014,
+         ls_ins   TYPE ztc3pp0014,
+         lv_pplan TYPE ztc3pp0012-pplanid,
+         lv_mrpno TYPE ztc3pp0010-mrpno.
+
+  PERFORM resolve_selected_row.
+
+  IF gv_sel_prodid IS INITIAL.
+    MESSAGE s001 WITH '생산오더를 선택하세요.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  IF gs_sel_body-req_mstatus <> '0'.
+    MESSAGE s001 WITH '이미 자재요청된 오더입니다.' DISPLAY LIKE 'W'.
+    RETURN.
+  ENDIF.
+
+  lv_pplan = gs_sel_body-pplanid.
+  CHECK lv_pplan IS NOT INITIAL.
+
+  SELECT SINGLE mrpno
+    FROM ztc3pp0010
+    INTO @lv_mrpno
+    WHERE pplanid = @lv_pplan.
+  IF sy-subrc <> 0 OR lv_mrpno IS INITIAL.
+    MESSAGE s001 WITH 'MRP 결과를 찾을 수 없습니다.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  SELECT mrpno, matcode, resv_qty, unit, req_date
+    FROM ztc3pp0023
+    INTO CORRESPONDING FIELDS OF TABLE @lt_resv
+    WHERE mrpno = @lv_mrpno.
+  IF lt_resv IS INITIAL.
+    MESSAGE s001 WITH '예약 자재가 없습니다.' DISPLAY LIKE 'W'.
+    RETURN.
+  ENDIF.
+
+  SELECT prodid, matcode
+    FROM ztc3pp0014
+    INTO CORRESPONDING FIELDS OF TABLE @lt_exist
+    WHERE prodid = @gv_sel_prodid.
+
+  LOOP AT lt_resv ASSIGNING FIELD-SYMBOL(<ls_resv>).
+    READ TABLE lt_exist TRANSPORTING NO FIELDS
+         WITH KEY prodid  = gv_sel_prodid
+                  matcode = <ls_resv>-matcode.
+    IF sy-subrc = 0.
+      CONTINUE.
+    ENDIF.
+
+    CLEAR ls_ins.
+    ls_ins-prodid     = gv_sel_prodid.
+    ls_ins-matcode    = <ls_resv>-matcode.
+    ls_ins-issueqty   = <ls_resv>-resv_qty.
+    ls_ins-unit       = <ls_resv>-unit.
+    ls_ins-needbydate = <ls_resv>-req_date.
+    ls_ins-issueflag  = 'N'.
+    ls_ins-erdat      = sy-datum.
+    ls_ins-ernam      = sy-uname.
+    ls_ins-erzet      = sy-uzeit.
+    APPEND ls_ins TO lt_ins.
+  ENDLOOP.
+
+  IF lt_ins IS INITIAL.
+    MESSAGE s001 WITH '추가할 자재요청 라인이 없습니다.' DISPLAY LIKE 'W'.
+    RETURN.
+  ENDIF.
+
+  INSERT ztc3pp0014 FROM TABLE lt_ins.
+  IF sy-subrc <> 0.
+    ROLLBACK WORK.
+    MESSAGE s001 WITH '자재요청 등록 실패.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  UPDATE ztc3pp0012
+     SET req_mstatus = '1'
+   WHERE prodid = @gv_sel_prodid.
+  IF sy-subrc <> 0.
+    ROLLBACK WORK.
+    MESSAGE s001 WITH '자재요청 상태 갱신 실패.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  COMMIT WORK.
+
+  MESSAGE s001 WITH '자재요청이 등록되었습니다.'.
+
+  PERFORM action_search.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form action_production_start
+*&---------------------------------------------------------------------*
+*& 생산시작 버튼.
+*& 처리 순서:
+*&   1. 선택행 재확정 + 자재준비 검증
+*&   2. 동일 PRODID + 오늘 활성 배치 중복 체크
+*&   3. 배치번호 채번 (PB+YYMMDD+MATCODE+01)
+*&   4. ZTC3PP0022 INSERT + ZTC3PP0012-PROGRESS = '2'
+*&   5. COMMIT, 화면 재조회
+*&---------------------------------------------------------------------*
+FORM action_production_start .
+
+  DATA : ls_bat    TYPE ztc3pp0022,
+         lv_cnt    TYPE i,
+         lv_yymmdd TYPE char6.
+
+  PERFORM resolve_selected_row.
+
+  IF gv_sel_prodid IS INITIAL.
+    MESSAGE s001 WITH '생산오더를 선택하세요.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  IF gs_sel_body-req_mstatus <> '2' OR gs_sel_body-mstatus <> '2'.
+    MESSAGE s001 WITH '자재준비가 완료되지 않았습니다.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  SELECT COUNT(*)
+    FROM ztc3pp0022
+    INTO @lv_cnt
+    WHERE prodid    = @gv_sel_prodid
+      AND prod_date = @sy-datum
+      AND bstatus IN ( '01', '02' ).
+  IF lv_cnt > 0.
+    MESSAGE s001 WITH '오늘 날짜 활성 배치가 이미 존재합니다.' DISPLAY LIKE 'W'.
+    RETURN.
+  ENDIF.
+
+  lv_yymmdd = sy-datum+2(6).
+
+  ls_bat-arrcode   = |PB{ lv_yymmdd }{ gs_sel_body-matcode }01|.
+  ls_bat-prodid    = gv_sel_prodid.
+  ls_bat-matcode   = gs_sel_body-matcode.
+  ls_bat-prod_date = sy-datum.
+  ls_bat-bstatus   = '01'.
+  ls_bat-batch_qty = 0.
+  ls_bat-good_qty  = 0.
+  ls_bat-unit      = gs_sel_body-qunit.
+  ls_bat-wcntr     = pa_wcntr.
+  ls_bat-erdat     = sy-datum.
+  ls_bat-ernam     = sy-uname.
+  ls_bat-erzet     = sy-uzeit.
+
+  INSERT ztc3pp0022 FROM ls_bat.
+  IF sy-subrc <> 0.
+    ROLLBACK WORK.
+    MESSAGE s001 WITH '배치 생성 실패.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  UPDATE ztc3pp0012
+     SET progress = '2'
+   WHERE prodid = @gv_sel_prodid.
+  IF sy-subrc <> 0.
+    ROLLBACK WORK.
+    MESSAGE s001 WITH '진행상태 갱신 실패.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  COMMIT WORK.
+
+  MESSAGE s001 WITH '생산이 시작되었습니다.'.
+
+  PERFORM action_search.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form action_production_end
+*&---------------------------------------------------------------------*
+*& 생산종료 버튼.
+*& 처리 순서:
+*&   1. 선택행 재확정 + 오늘 활성 배치 존재 검증
+*&   2. 일실적 미입력/진행률 미달 시 사용자 확인 (POPUP_TO_CONFIRM)
+*&   3. ZTC3PP0012-PROGRESS = '3'
+*&   4. 활성 ZTC3PP0022-BSTATUS '01' → '02'
+*&   5. 해당 배치의 ZTC3PP0016-STATUS '0' → '1'
+*&   6. COMMIT, 화면 재조회
+*&---------------------------------------------------------------------*
+FORM action_production_end .
+
+  DATA : lv_cnt     TYPE i,
+         lv_real    TYPE ztc3pp0016-realprodqty,
+         lv_plan    TYPE ztc3pp0012-prodqty,
+         lv_warn    TYPE c LENGTH 200,
+         lv_answer  TYPE c LENGTH 1,
+         lv_arrcode TYPE ztc3pp0022-arrcode.
+
+  PERFORM resolve_selected_row.
+
+  IF gv_sel_prodid IS INITIAL.
+    MESSAGE s001 WITH '생산오더를 선택하세요.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  SELECT SINGLE arrcode
+    FROM ztc3pp0022
+    INTO @lv_arrcode
+    WHERE prodid    = @gv_sel_prodid
+      AND prod_date = @sy-datum
+      AND bstatus   = '01'.
+  IF sy-subrc <> 0.
+    MESSAGE s001 WITH '오늘 활성 배치가 없습니다.' DISPLAY LIKE 'W'.
+    RETURN.
+  ENDIF.
+
+  SELECT SINGLE realprodqty
+    FROM ztc3pp0016
+    INTO @lv_real
+    WHERE arrcode = @lv_arrcode.
+  IF sy-subrc <> 0 OR lv_real IS INITIAL.
+    lv_warn = '오늘 일생산수량이 미입력입니다. 생산을 종료하시겠습니까?'.
+  ENDIF.
+
+  lv_plan = gs_sel_body-prodqty.
+  IF lv_plan > 0 AND ( gs_sel_body-realprod * 100 / lv_plan ) < 100.
+    lv_warn = '진행률이 100% 미만입니다. 생산을 종료하시겠습니까?'.
+  ENDIF.
+
+  IF lv_warn IS NOT INITIAL.
+    CALL FUNCTION 'POPUP_TO_CONFIRM'
+      EXPORTING titlebar              = '생산종료 확인'
+                text_question         = lv_warn
+                text_button_1         = '예'
+                text_button_2         = '아니오'
+                default_button        = '2'
+                display_cancel_button = abap_false
+      IMPORTING answer                = lv_answer
+      EXCEPTIONS text_not_found       = 1
+                 OTHERS               = 2.
+    IF lv_answer <> '1'.
+      RETURN.
+    ENDIF.
+  ENDIF.
+
+  UPDATE ztc3pp0012
+     SET progress = '3'
+   WHERE prodid = @gv_sel_prodid.
+  IF sy-subrc <> 0.
+    ROLLBACK WORK.
+    MESSAGE s001 WITH '진행상태 갱신 실패.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  UPDATE ztc3pp0022
+     SET bstatus = '02'
+   WHERE arrcode = @lv_arrcode
+     AND bstatus = '01'.
+  IF sy-subrc <> 0.
+    ROLLBACK WORK.
+    MESSAGE s001 WITH '배치 상태 갱신 실패.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  UPDATE ztc3pp0016
+     SET status = '1'
+   WHERE arrcode = @lv_arrcode
+     AND status  = '0'.
+
+  COMMIT WORK.
+
+  MESSAGE s001 WITH '생산이 종료되었습니다.'.
+
+  PERFORM action_search.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form action_open_daily_popup
+*&---------------------------------------------------------------------*
+*& 일생산수량 입력 팝업 호출. 오늘 입력 가능한 배치 존재시에만 진입.
+*&---------------------------------------------------------------------*
+FORM action_open_daily_popup .
+
+  DATA lv_cnt TYPE i.
+
+  PERFORM resolve_selected_row.
+
+  IF gv_sel_prodid IS INITIAL.
+    MESSAGE s001 WITH '생산오더를 선택하세요.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  SELECT COUNT(*)
+    FROM ztc3pp0022
+    INTO @lv_cnt
+    WHERE prodid    = @gv_sel_prodid
+      AND prod_date = @sy-datum
+      AND bstatus IN ( '01', '02' ).
+  IF lv_cnt = 0.
+    MESSAGE s001 WITH '오늘 활성 배치가 없습니다. 먼저 생산을 시작하세요.' DISPLAY LIKE 'W'.
+    RETURN.
+  ENDIF.
+
+  CALL SCREEN 110 STARTING AT 05 06.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form init_qty_popup
+*&---------------------------------------------------------------------*
+*& 팝업 초기 표시값 적재 (PRODID/MATCODE/ARRCODE/일계획/현재 실적).
+*&---------------------------------------------------------------------*
+FORM init_qty_popup .
+
+  DATA : lv_plan    TYPE ztc3pp0011-planqty,
+         lv_unit    TYPE ztc3pp0011-unit,
+         lv_real    TYPE ztc3pp0016-realprodqty,
+         lv_arrcode TYPE ztc3pp0022-arrcode.
+
+  CLEAR gs_qty_input.
+
+  gs_qty_input-prodid    = gv_sel_prodid.
+  gs_qty_input-matcode   = gs_sel_body-matcode.
+  gs_qty_input-matnm     = gs_sel_body-matnm.
+  gs_qty_input-prod_date = sy-datum.
+
+*-- 오늘 배치 ARRCODE
+  SELECT SINGLE arrcode
+    FROM ztc3pp0022
+    INTO @lv_arrcode
+    WHERE prodid    = @gv_sel_prodid
+      AND prod_date = @sy-datum.
+  IF sy-subrc = 0.
+    gs_qty_input-arrcode = lv_arrcode.
+  ENDIF.
+
+*-- 일계획
+  SELECT SINGLE planqty, unit
+    FROM ztc3pp0011
+    INTO ( @lv_plan, @lv_unit )
+    WHERE prodid = @gv_sel_prodid.
+  IF sy-subrc = 0.
+    gs_qty_input-planqty = lv_plan.
+    gs_qty_input-qunit   = lv_unit.
+  ELSE.
+    gs_qty_input-qunit   = gs_sel_body-qunit.
+  ENDIF.
+
+*-- 기존 실적
+  IF lv_arrcode IS NOT INITIAL.
+    SELECT SINGLE realprodqty
+      FROM ztc3pp0016
+      INTO @lv_real
+      WHERE arrcode = @lv_arrcode.
+    IF sy-subrc = 0.
+      gs_qty_input-realprod = lv_real.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form action_save_daily_qty
+*&---------------------------------------------------------------------*
+*& 일생산수량 팝업 저장. ARRCODE 기준 ZTC3PP0016 upsert.
+*& 처리 순서:
+*&   1. 입력값 / 배치 검증 (배치 미존재 차단)
+*&   2. 누적 초과 경고 (저장은 허용)
+*&   3. ARRCODE 기준 SELECT → 존재 시 SET 절 UPDATE, 미존재 시 INSERT
+*&   4. COMMIT, 팝업 닫기, 화면 재조회
+*&---------------------------------------------------------------------*
+FORM action_save_daily_qty .
+
+  DATA : ls_perf    TYPE ztc3pp0016,
+         lv_cnt     TYPE i,
+         lv_plan    TYPE ztc3pp0012-prodqty,
+         lv_sum     TYPE ztc3pp0016-realprodqty,
+         lv_arrcode TYPE ztc3pp0022-arrcode,
+         lv_exist   TYPE c LENGTH 1.
+
+  IF gs_qty_input-prodid IS INITIAL OR gs_qty_input-prod_date IS INITIAL.
+    MESSAGE s001 WITH '입력값이 부족합니다.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+*-- 입력 생산일자 기준 활성 배치 ARRCODE 조회
+  SELECT SINGLE arrcode
+    FROM ztc3pp0022
+    INTO @lv_arrcode
+    WHERE prodid    = @gs_qty_input-prodid
+      AND prod_date = @gs_qty_input-prod_date
+      AND bstatus IN ( '01', '02' ).
+  IF sy-subrc <> 0.
+    MESSAGE s001 WITH '해당 일자 배치가 없습니다.' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+*-- 누적 초과 경고
+  SELECT SINGLE prodqty
+    FROM ztc3pp0012
+    INTO @lv_plan
+    WHERE prodid = @gs_qty_input-prodid.
+
+  SELECT SUM( realprodqty )
+    FROM ztc3pp0016
+    INTO @lv_sum
+    WHERE prodid  = @gs_qty_input-prodid
+      AND arrcode <> @lv_arrcode.
+
+  IF lv_plan > 0 AND ( lv_sum + gs_qty_input-realprod ) > lv_plan.
+    MESSAGE s001 WITH '누적 실적이 계획수량을 초과합니다.' DISPLAY LIKE 'W'.
+  ENDIF.
+
+*-- ARRCODE 기준 존재 여부
+  CLEAR lv_exist.
+  SELECT COUNT(*)
+    FROM ztc3pp0016
+    INTO @lv_cnt
+    WHERE arrcode = @lv_arrcode.
+  IF lv_cnt > 0.
+    lv_exist = 'X'.
+  ENDIF.
+
+  IF lv_exist = 'X'.
+*-- SET 절로만 갱신 (key/타필드 보존)
+    UPDATE ztc3pp0016
+       SET realprodqty = @gs_qty_input-realprod
+           planqty     = @gs_qty_input-planqty
+     WHERE arrcode = @lv_arrcode.
+    IF sy-subrc <> 0.
+      ROLLBACK WORK.
+      MESSAGE s001 WITH '일생산수량 갱신 실패.' DISPLAY LIKE 'E'.
+      RETURN.
+    ENDIF.
+  ELSE.
+    CLEAR ls_perf.
+    ls_perf-performid    = |R{ sy-datum }{ sy-uzeit }|.
+    ls_perf-prodid       = gs_qty_input-prodid.
+    ls_perf-matcode      = gs_qty_input-matcode.
+    ls_perf-plant        = pa_plant.
+    ls_perf-arrcode      = lv_arrcode.
+    ls_perf-prodqty      = lv_plan.
+    ls_perf-planqty      = gs_qty_input-planqty.
+    ls_perf-realprodqty  = gs_qty_input-realprod.
+    ls_perf-qunit        = gs_qty_input-qunit.
+    ls_perf-status       = '0'.
+    ls_perf-erdat        = sy-datum.
+    ls_perf-ernam        = sy-uname.
+    ls_perf-erzet        = sy-uzeit.
+
+    INSERT ztc3pp0016 FROM ls_perf.
+    IF sy-subrc <> 0.
+      ROLLBACK WORK.
+      MESSAGE s001 WITH '일생산수량 등록 실패.' DISPLAY LIKE 'E'.
+      RETURN.
+    ENDIF.
+  ENDIF.
+
+  COMMIT WORK.
+
+  MESSAGE s001 WITH '일생산수량이 저장되었습니다.'.
+
+  PERFORM exit_popup.
+  PERFORM action_search.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form exit_main
+*&---------------------------------------------------------------------*
+*& 메인 화면 종료. 소유 GUI 자원 free 후 screen 0 복귀.
+*&---------------------------------------------------------------------*
+FORM exit_main .
+
+  IF go_main_grid IS BOUND.
+    go_main_grid->free( ).
+    FREE go_main_grid.
+  ENDIF.
+  IF go_left_grid IS BOUND.
+    go_left_grid->free( ).
+    FREE go_left_grid.
+  ENDIF.
+  IF go_right_grid IS BOUND.
+    go_right_grid->free( ).
+    FREE go_right_grid.
+  ENDIF.
+  IF go_splitter IS BOUND.
+    go_splitter->free( ).
+    FREE go_splitter.
+  ENDIF.
+  IF go_main_cont IS BOUND.
+    go_main_cont->free( ).
+    FREE go_main_cont.
+  ENDIF.
+  IF go_lower_cont IS BOUND.
+    go_lower_cont->free( ).
+    FREE go_lower_cont.
+  ENDIF.
+
+  LEAVE TO SCREEN 0.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form exit_popup
+*&---------------------------------------------------------------------*
+*& 팝업 화면 종료.
+*&---------------------------------------------------------------------*
+FORM exit_popup .
+
+  CLEAR gs_qty_input.
+  LEAVE TO SCREEN 0.
+
+ENDFORM.
