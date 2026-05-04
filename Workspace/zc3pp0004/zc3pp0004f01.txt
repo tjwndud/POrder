@@ -27,6 +27,8 @@ FORM display_screen .
     PERFORM set_status_count.
 *-- 이벤트 핸들러 등록
     SET HANDLER lcl_event_handler=>on_double_click FOR go_main_grid.
+    SET HANDLER lcl_event_handler=>on_toolbar      FOR go_main_grid.
+    SET HANDLER lcl_event_handler=>on_user_command FOR go_main_grid.
 *-- ALV 표시
     PERFORM display_alv.
 
@@ -204,7 +206,7 @@ FORM set_layout .
 
 *-- 2. 공통 레이아웃
   gs_layout = VALUE #( zebra      = abap_true
-                       cwidth_opt = abap_true
+                       cwidth_opt = 'A'
                        sel_mode   = 'A'
                        no_totline = abap_true ).
 
@@ -334,29 +336,51 @@ ENDFORM.
 FORM set_main_data .
 
   DATA : BEGIN OF ls_perf,
-           prodid      TYPE ztc3pp0012-prodid,
+           prodid      TYPE ztc3pp0016-prodid,
            realprodqty TYPE ztc3pp0016-realprodqty,
          END OF ls_perf,
          lt_perf LIKE TABLE OF ls_perf,
 
+         BEGIN OF ls_perf_key,
+           prodid TYPE ztc3pp0016-prodid,
+         END OF ls_perf_key,
+         lt_perf_key LIKE TABLE OF ls_perf_key,
+
          BEGIN OF ls_bat,
-           prodid    TYPE ztc3pp0012-prodid,
+           prodid    TYPE ztc3pp0022-prodid,
            prod_date TYPE ztc3pp0022-prod_date,
            bstatus   TYPE ztc3pp0022-bstatus,
          END OF ls_bat,
-         lt_bat LIKE TABLE OF ls_bat.
+         lt_bat LIKE TABLE OF ls_bat,
 
-  DATA lt_perf_raw LIKE lt_perf.
+         BEGIN OF ls_bat_key,
+           prodid TYPE ztc3pp0022-prodid,
+         END OF ls_bat_key,
+         lt_bat_key LIKE TABLE OF ls_bat_key.
+
+  DATA : lt_perf_raw LIKE lt_perf,
+         lv_prodid   TYPE ztc3pp0016-prodid,
+         lv_bprodid  TYPE ztc3pp0022-prodid.
 
   CLEAR gt_body.
   CHECK gt_main_buf IS NOT INITIAL.
 
+  LOOP AT gt_main_buf ASSIGNING FIELD-SYMBOL(<ls_key_buf>).
+    ls_perf_key-prodid = <ls_key_buf>-prodid.
+    COLLECT ls_perf_key INTO lt_perf_key.
+
+    ls_bat_key-prodid = <ls_key_buf>-prodid.
+    COLLECT ls_bat_key INTO lt_bat_key.
+  ENDLOOP.
+
 *-- 누적 실적 (FAE + GROUP BY 호환 이슈로 ABAP 측 COLLECT 집계)
-  SELECT prodid, realprodqty
-    FROM ztc3pp0016
-    FOR ALL ENTRIES IN @gt_main_buf
-    WHERE prodid = @gt_main_buf-prodid
-    INTO TABLE @lt_perf_raw.
+  IF lt_perf_key IS NOT INITIAL.
+    SELECT prodid, realprodqty
+      FROM ztc3pp0016
+      FOR ALL ENTRIES IN @lt_perf_key
+      WHERE prodid = @lt_perf_key-prodid
+      INTO TABLE @lt_perf_raw.
+  ENDIF.
 
   LOOP AT lt_perf_raw INTO ls_perf.
     COLLECT ls_perf INTO lt_perf.
@@ -365,11 +389,13 @@ FORM set_main_data .
   SORT lt_perf BY prodid.
 
 *-- 활성 배치 상태 (가장 최근 PROD_DATE)
-  SELECT prodid, prod_date, bstatus
-    FROM ztc3pp0022
-    FOR ALL ENTRIES IN @gt_main_buf
-    WHERE prodid = @gt_main_buf-prodid
-    INTO TABLE @lt_bat.
+  IF lt_bat_key IS NOT INITIAL.
+    SELECT prodid, prod_date, bstatus
+      FROM ztc3pp0022
+      FOR ALL ENTRIES IN @lt_bat_key
+      WHERE prodid = @lt_bat_key-prodid
+      INTO TABLE @lt_bat.
+  ENDIF.
 
   SORT lt_bat BY prodid prod_date DESCENDING.
 
@@ -379,8 +405,9 @@ FORM set_main_data .
     MOVE-CORRESPONDING <ls_buf> TO <ls_body>.
 
 *-- 누적 실적
+    lv_prodid = <ls_buf>-prodid.
     READ TABLE lt_perf INTO ls_perf
-         WITH KEY prodid = <ls_buf>-prodid BINARY SEARCH.
+         WITH KEY prodid = lv_prodid BINARY SEARCH.
     IF sy-subrc = 0.
       <ls_body>-realprod = ls_perf-realprodqty.
     ENDIF.
@@ -391,8 +418,9 @@ FORM set_main_data .
     ENDIF.
 
 *-- 활성 배치 (DESCENDING 정렬이므로 첫 매치가 최신)
+    lv_bprodid = <ls_buf>-prodid.
     READ TABLE lt_bat INTO ls_bat
-         WITH KEY prodid = <ls_buf>-prodid BINARY SEARCH.
+         WITH KEY prodid = lv_bprodid BINARY SEARCH.
     IF sy-subrc = 0.
       <ls_body>-bstatus = ls_bat-bstatus.
       PERFORM get_bstatus_text USING ls_bat-bstatus CHANGING <ls_body>-bstatus_text.
@@ -575,6 +603,61 @@ ENDFORM.
 *&---------------------------------------------------------------------*
 *& 메인 ALV 행 더블클릭 시 PRODID 확정 → 하단 ALV / 진행률 갱신.
 *&---------------------------------------------------------------------*
+FORM handle_main_toolbar  USING po_object TYPE REF TO cl_alv_event_toolbar_set.
+
+  CLEAR gs_button.
+  gs_button-butn_type = 3.
+  APPEND gs_button TO po_object->mt_toolbar.
+
+  CLEAR gs_button.
+  gs_button-function  = 'MATREQ'.
+  gs_button-icon      = icon_insert_row.
+  gs_button-quickinfo = '자재요청'.
+  gs_button-text      = '자재요청'.
+  APPEND gs_button TO po_object->mt_toolbar.
+
+  CLEAR gs_button.
+  gs_button-function  = 'PSTART'.
+  gs_button-icon      = icon_led_green.
+  gs_button-quickinfo = '생산시작'.
+  gs_button-text      = '생산시작'.
+  APPEND gs_button TO po_object->mt_toolbar.
+
+  CLEAR gs_button.
+  gs_button-function  = 'DAYQTY'.
+  gs_button-icon      = icon_toggle_display_change.
+  gs_button-quickinfo = '일생산수량'.
+  gs_button-text      = '일생산수량'.
+  APPEND gs_button TO po_object->mt_toolbar.
+
+  CLEAR gs_button.
+  gs_button-function  = 'PEND'.
+  gs_button-icon      = icon_led_red.
+  gs_button-quickinfo = '생산종료'.
+  gs_button-text      = '생산종료'.
+  APPEND gs_button TO po_object->mt_toolbar.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form handle_main_user_command
+*&---------------------------------------------------------------------*
+FORM handle_main_user_command  USING VALUE(pv_ucomm) TYPE sy-ucomm.
+
+  CASE pv_ucomm.
+    WHEN 'MATREQ'.
+      PERFORM action_material_request.
+    WHEN 'PSTART'.
+      PERFORM action_production_start.
+    WHEN 'DAYQTY'.
+      PERFORM action_open_daily_popup.
+    WHEN 'PEND'.
+      PERFORM action_production_end.
+  ENDCASE.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form on_main_select
+*&---------------------------------------------------------------------*
 FORM on_main_select  USING    pr_row    TYPE lvc_s_row
                               pr_column TYPE lvc_s_col.
 
@@ -601,33 +684,36 @@ ENDFORM.
 FORM get_left_data .
 
   DATA : BEGIN OF ls_bom,
-           matcode    TYPE ztc3pp0009-matcode,
-           c_matcode  TYPE ztc3pp0009-c_matcode,
-           useqty     TYPE ztc3pp0009-useqty,
-           unit       TYPE ztc3pp0009-unit,
+           c_matcode TYPE ztc3pp0009-c_matcode,
+           useqty    TYPE ztc3pp0009-quantity,
+           unit      TYPE ztc3pp0009-unit,
          END OF ls_bom,
          lt_bom LIKE TABLE OF ls_bom,
 
          BEGIN OF ls_rt,
-           matcode TYPE ztc3pp0007-matcode,
-           operid  TYPE ztc3pp0007-operid,
-           wcntr   TYPE ztc3pp0007-wcntr,
-           stdtime TYPE ztc3pp0007-stdtime,
-           unit    TYPE ztc3pp0007-unit,
+           matcode    TYPE ztc3pp0007-matcode,
+           opcode     TYPE ztc3pp0007-opcode,
+           wcntr      TYPE ztc3pp0007-wcntr,
+           input_qty  TYPE ztc3pp0007-input_qty,
+           output_qty TYPE ztc3pp0007-output_qty,
+           preplt     TYPE ztc3pp0007-preplt,
+           covlt      TYPE ztc3pp0007-covlt,
+           unit       TYPE ztc3pp0007-unit,
          END OF ls_rt,
          lt_rt LIKE TABLE OF ls_rt.
+
+  FIELD-SYMBOLS : <ls_left> LIKE gs_left.
 
   CLEAR gt_left.
   CHECK gs_sel_body-matcode IS NOT INITIAL.
 
 *-- BOM
-  SELECT matcode, c_matcode, useqty, unit
+  SELECT c_matcode, quantity AS useqty, unit
     FROM ztc3pp0009
-    INTO TABLE @lt_bom
-    WHERE matcode = @gs_sel_body-matcode.
+    INTO CORRESPONDING FIELDS OF TABLE @lt_bom.
 
   LOOP AT lt_bom INTO ls_bom.
-    APPEND INITIAL LINE TO gt_left ASSIGNING FIELD-SYMBOL(<ls_left>).
+    APPEND INITIAL LINE TO gt_left ASSIGNING <ls_left>.
     <ls_left>-category   = 'BOM'.
     <ls_left>-tabname    = 'ZTC3PP0009'.
     <ls_left>-keyno      = ls_bom-c_matcode.
@@ -638,19 +724,21 @@ FORM get_left_data .
   ENDLOOP.
 
 *-- 라우팅
-  SELECT matcode, operid, wcntr, stdtime, unit
+  SELECT matcode, opcode, wcntr, input_qty, output_qty, preplt, covlt, unit
     FROM ztc3pp0007
     INTO TABLE @lt_rt
     WHERE matcode = @gs_sel_body-matcode.
 
   LOOP AT lt_rt INTO ls_rt.
-    APPEND INITIAL LINE TO gt_left ASSIGNING FIELD-SYMBOL(<ls_left>).
+    APPEND INITIAL LINE TO gt_left ASSIGNING <ls_left>.
     <ls_left>-category   = 'ROUTING'.
     <ls_left>-tabname    = 'ZTC3PP0007'.
-    <ls_left>-keyno      = ls_rt-operid.
+    <ls_left>-keyno      = ls_rt-opcode.
     <ls_left>-descr      = ls_rt-wcntr.
-    <ls_left>-std_value  = ls_rt-stdtime.
-    <ls_left>-calc_value = ls_rt-stdtime * gs_sel_body-prodqty.
+    <ls_left>-std_value  = ls_rt-input_qty.
+    IF ls_rt-output_qty > 0.
+      <ls_left>-calc_value = gs_sel_body-prodqty * ls_rt-input_qty / ls_rt-output_qty.
+    ENDIF.
     <ls_left>-unit       = ls_rt-unit.
   ENDLOOP.
 
@@ -1028,15 +1116,18 @@ FORM action_production_end .
 
   IF lv_warn IS NOT INITIAL.
     CALL FUNCTION 'POPUP_TO_CONFIRM'
-      EXPORTING titlebar              = '생산종료 확인'
-                text_question         = lv_warn
-                text_button_1         = '예'
-                text_button_2         = '아니오'
-                default_button        = '2'
-                display_cancel_button = abap_false
-      IMPORTING answer                = lv_answer
-      EXCEPTIONS text_not_found       = 1
-                 OTHERS               = 2.
+      EXPORTING
+        titlebar              = '생산종료 확인'
+        text_question         = lv_warn
+        text_button_1         = '예'
+        text_button_2         = '아니오'
+        default_button        = '2'
+        display_cancel_button = abap_false
+      IMPORTING
+        answer                = lv_answer
+      EXCEPTIONS
+        text_not_found        = 1
+        OTHERS                = 2.
     IF lv_answer <> '1'.
       RETURN.
     ENDIF.
@@ -1221,9 +1312,9 @@ FORM action_save_daily_qty .
   IF lv_exist = 'X'.
 *-- SET 절로만 갱신 (key/타필드 보존)
     UPDATE ztc3pp0016
-       SET realprodqty = @gs_qty_input-realprod
-           planqty     = @gs_qty_input-planqty
-     WHERE arrcode = @lv_arrcode.
+      SET realprodqty = @gs_qty_input-realprod,
+          planqty     = @gs_qty_input-planqty
+      WHERE arrcode = @lv_arrcode.
     IF sy-subrc <> 0.
       ROLLBACK WORK.
       MESSAGE s001 WITH '일생산수량 갱신 실패.' DISPLAY LIKE 'E'.
@@ -1307,3 +1398,6 @@ FORM exit_popup .
   LEAVE TO SCREEN 0.
 
 ENDFORM.
+
+----------------------------------------------------------------------------------
+Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758

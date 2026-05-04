@@ -14,8 +14,8 @@ TABLES : ztc3pp0012, ztc3pp0022, ztc3pp0016, ztc3mm0001.
 *-- Class Instance / GUI
 **********************************************************************
 *-- 메인 ALV (상단)
-DATA : go_main_cont  TYPE REF TO cl_gui_custom_container,
-       go_main_grid  TYPE REF TO cl_gui_alv_grid.
+DATA : go_main_cont TYPE REF TO cl_gui_custom_container,
+       go_main_grid TYPE REF TO cl_gui_alv_grid.
 
 *-- 하단 좌/우 스플리터 (참고/실적)
 DATA : go_lower_cont TYPE REF TO cl_gui_custom_container,
@@ -55,14 +55,14 @@ DATA : BEGIN OF gs_body,
 
 *-- 하단 좌측 ALV: BOM + 라우팅 참고 (구분 컬럼으로 묶음)
 DATA : BEGIN OF gs_left,
-         category     TYPE char10,           " BOM / ROUTING
-         tabname      TYPE char10,           " ZTC3PP0009 / ZTC3PP0007
-         keyno        TYPE char20,           " MATCODE 또는 OPERID
-         descr        TYPE char60,           " 자재명 / 공정명
-         std_value    TYPE p LENGTH 13 DECIMALS 3, " BOM 소요량 또는 라우팅 표준시간
-         calc_value   TYPE p LENGTH 13 DECIMALS 3, " BOM 총소요량 또는 라우팅 환산값
-         unit         TYPE meins,
-         remark       TYPE char40,
+         category   TYPE char10,           " BOM / ROUTING
+         tabname    TYPE char10,           " ZTC3PP0009 / ZTC3PP0007
+         keyno      TYPE char20,           " MATCODE 또는 OPERID
+         descr      TYPE char60,           " 자재명 / 공정명
+         std_value  TYPE p LENGTH 13 DECIMALS 3, " BOM 소요량 또는 라우팅 표준시간
+         calc_value TYPE p LENGTH 13 DECIMALS 3, " BOM 총소요량 또는 라우팅 환산값
+         unit       TYPE meins,
+         remark     TYPE char40,
        END OF gs_left,
        gt_left LIKE TABLE OF gs_left.
 
@@ -101,13 +101,13 @@ DATA : BEGIN OF gs_main_buf,
 **********************************************************************
 *-- ALV 보조 (catalog/layout/variant)
 **********************************************************************
-DATA : gs_layout    TYPE lvc_s_layo,
-       gs_variant   TYPE disvariant,
-       gs_variant2  TYPE disvariant,
-       gs_variant3  TYPE disvariant,
-       gs_fcat      TYPE lvc_s_fcat,
-       gt_fcat_main TYPE lvc_t_fcat,           " 메인 ALV
-       gt_fcat_left TYPE lvc_t_fcat,           " 하단 좌측 ALV
+DATA : gs_layout     TYPE lvc_s_layo,
+       gs_variant    TYPE disvariant,
+       gs_variant2   TYPE disvariant,
+       gs_variant3   TYPE disvariant,
+       gs_fcat       TYPE lvc_s_fcat,
+       gt_fcat_main  TYPE lvc_t_fcat,           " 메인 ALV
+       gt_fcat_left  TYPE lvc_t_fcat,           " 하단 좌측 ALV
        gt_fcat_right TYPE lvc_t_fcat,          " 하단 우측 ALV
        gs_sort_main  TYPE lvc_s_sort,
        gt_sort_main  TYPE lvc_t_sort,
@@ -115,17 +115,18 @@ DATA : gs_layout    TYPE lvc_s_layo,
        gt_sort_left  TYPE lvc_t_sort,
        gs_sort_right TYPE lvc_s_sort,
        gt_sort_right TYPE lvc_t_sort,
+       gs_button     TYPE stb_button,
        gt_toolbar    TYPE ui_functions.
 
 **********************************************************************
 *-- Common Variable
 **********************************************************************
 *-- 화면 0100 입력 (조회조건 - 메인 화면 inline)
-DATA : pa_plant   TYPE ztc3pp0012-plant,        " 플랜트
-       pa_matcd   TYPE ztc3pp0012-matcode,      " 완제품 자재코드 (MATCODE)
-       pa_wcntr   TYPE ztc3pp0022-wcntr,        " 작업장 (선택)
-       pa_dfrom   TYPE ztc3pp0012-prod_date,    " 생산예정일 시작
-       pa_dto     TYPE ztc3pp0012-prod_date.    " 생산예정일 종료
+DATA : pa_plant TYPE ztc3pp0012-plant,        " 플랜트
+       pa_matcd TYPE ztc3pp0012-matcode,      " 완제품 자재코드 (MATCODE)
+       pa_wcntr TYPE ztc3pp0022-wcntr,        " 작업장 (선택)
+       pa_dfrom TYPE ztc3pp0012-prod_date,    " 생산예정일 시작
+       pa_dto   TYPE ztc3pp0012-prod_date.    " 생산예정일 종료
 
 *-- 조회 대상 라디오 (R_ALL / R_REQ / R_PROD / R_RECV)
 *-- 기본값: 자재요청대상 (R_REQ)
@@ -149,8 +150,8 @@ DATA : gv_cnt_total TYPE i,        " 전체
        gv_cnt_recv  TYPE i.        " 입고대상
 
 *-- 진행률 (선택 PRODID 기준)
-DATA : gv_total_pct TYPE p LENGTH 5 DECIMALS 1,   " 누적/PRODQTY
-       gv_daily_pct TYPE p LENGTH 5 DECIMALS 1,   " 당일실적/PLANQTY
+DATA : gv_total_pct  TYPE p LENGTH 5 DECIMALS 1,   " 누적/PRODQTY
+       gv_daily_pct  TYPE p LENGTH 5 DECIMALS 1,   " 당일실적/PLANQTY
        gv_total_real TYPE ztc3pp0016-realprodqty,
        gv_total_plan TYPE ztc3pp0012-prodqty,
        gv_daily_real TYPE ztc3pp0016-realprodqty,
@@ -170,3 +171,6 @@ DATA : BEGIN OF gs_qty_input,
 
 *-- 입고대기/완료 등 BSTATUS 텍스트 매핑은 FORM helper에서 처리
 *-- 메시지 클래스: ZMCL303 (기존 PP 프로그램과 동일)
+
+----------------------------------------------------------------------------------
+Extracted by Mass Download version 1.5.5 - E.G.Mellodew. 1998-2026. Sap Release 758
